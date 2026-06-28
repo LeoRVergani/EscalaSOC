@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Rule
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
@@ -28,9 +31,8 @@ import androidx.compose.ui.unit.sp
 import br.com.leorvergani.escalasoc.data.importer.FileImportRepository
 import br.com.leorvergani.escalasoc.data.importer.ImportResult
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
-import br.com.leorvergani.escalasoc.ui.components.SectionTitle
+import br.com.leorvergani.escalasoc.ui.components.SectionHeader
 import br.com.leorvergani.escalasoc.ui.components.SettingsCard
-import br.com.leorvergani.escalasoc.ui.theme.SocBlue
 import br.com.leorvergani.escalasoc.ui.theme.SocGreen
 import br.com.leorvergani.escalasoc.ui.theme.SocMuted
 import br.com.leorvergani.escalasoc.ui.theme.SocRed
@@ -60,15 +62,17 @@ fun SettingsScreen() {
     }
 
     ScreenContainer {
-        SectionTitle("Configurações")
+        SectionHeader("Configurações")
 
         SettingsCard(
             title = "Fonte da escala",
-            content = "Importação manual XLS/XLSX e futura conexão com OneDrive via Microsoft Graph."
-        )
-
-        Button(
-            onClick = {
+            items = listOf(
+                "Importar XLS/XLSX manualmente",
+                "OneDrive/Graph em breve"
+            ),
+            icon = Icons.Default.CloudQueue,
+            actionText = "Importar escala",
+            onActionClick = {
                 filePickerLauncher.launch(
                     arrayOf(
                         "application/vnd.ms-excel",
@@ -76,34 +80,39 @@ fun SettingsScreen() {
                         "application/octet-stream"
                     )
                 )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = SocBlue,
-                contentColor = SocText
-            )
-        ) {
-            Text(
-                text = "Importar escala",
-                fontWeight = FontWeight.Bold
-            )
-        }
+            }
+        )
 
         ImportDebugCard(importState)
 
         SettingsCard(
             title = "Notificações",
-            content = "Avisar plantão amanhã, folga amanhã, alteração na escala e inconsistências."
+            items = listOf(
+                "Plantão amanhã",
+                "Folga amanhã",
+                "Alterações na escala"
+            ),
+            icon = Icons.Default.Notifications
         )
 
         SettingsCard(
             title = "Segurança",
-            content = "Sem usuário/senha SOC no app. Login Microsoft via MSAL e permissões mínimas no Graph."
+            items = listOf(
+                "Sem senha SOC no app",
+                "Login Microsoft futuro via MSAL",
+                "Leitura segura do arquivo no cache interno"
+            ),
+            icon = Icons.Default.Security
         )
 
         SettingsCard(
             title = "Regras validadas",
-            content = "Regra 6x1, descanso mínimo de 11h e inconsistências entre turnos."
+            items = listOf(
+                "6x1",
+                "Descanso mínimo de 11h",
+                "Inconsistências entre turnos"
+            ),
+            icon = Icons.AutoMirrored.Filled.Rule
         )
     }
 }
@@ -111,22 +120,17 @@ fun SettingsScreen() {
 @Composable
 private fun ImportDebugCard(state: ImportUiState) {
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = SocSurface
-        ),
+        colors = CardDefaults.cardColors(containerColor = SocSurface),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = "Importação da escala",
                 color = SocText,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
-
             Spacer(modifier = Modifier.height(8.dp))
 
             when (state) {
@@ -141,35 +145,16 @@ private fun ImportDebugCard(state: ImportUiState) {
 
 @Composable
 private fun ImportSuccessContent(result: ImportResult.Success) {
-    DebugText("Arquivo importado:")
-    DebugText(result.fileName, color = SocText)
-
+    DebugText("Arquivo copiado para o cache:")
+    DebugText(result.file.fileName, color = SocText)
     Spacer(modifier = Modifier.height(8.dp))
-
-    DebugText("Tamanho: ${formatBytes(result.sizeBytes)}")
-
+    DebugText("Tamanho: ${formatBytes(result.file.sizeBytes)}")
+    DebugText("Extensão: .${result.file.extension}", color = SocText)
     Spacer(modifier = Modifier.height(8.dp))
-
-    DebugText("Abas encontradas:")
-    if (result.sheetNames.isEmpty()) {
-        DebugText("Nenhuma aba encontrada.", color = SocRed)
-    } else {
-        result.sheetNames.forEach { sheetName ->
-            DebugText("• $sheetName", color = SocText)
-        }
-    }
-
+    DebugText("Caminho no cache:")
+    DebugText(result.file.cachePath, color = SocText)
     Spacer(modifier = Modifier.height(8.dp))
-
-    DebugText("Status:")
-    DebugText(
-        text = statusText("Aba Escalistas encontrada", result.hasEscalistasSheet),
-        color = if (result.hasEscalistasSheet) SocGreen else SocRed
-    )
-    DebugText(
-        text = statusText("Aba Escala encontrada", result.hasEscalaSheet),
-        color = if (result.hasEscalaSheet) SocGreen else SocRed
-    )
+    DebugText("Próxima fase: leitura das abas Escalistas e Escala.", color = SocGreen)
 }
 
 @Composable
@@ -177,15 +162,7 @@ private fun DebugText(
     text: String,
     color: androidx.compose.ui.graphics.Color = SocMuted
 ) {
-    Text(
-        text = text,
-        color = color,
-        fontSize = 13.sp
-    )
-}
-
-private fun statusText(label: String, success: Boolean): String {
-    return if (success) "✅ $label" else "❌ $label"
+    Text(text = text, color = color, fontSize = 13.sp)
 }
 
 private fun formatBytes(bytes: Long): String {

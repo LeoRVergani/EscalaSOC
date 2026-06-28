@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Permissões de rede (Graph API e MSAL) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Notificações push — Android 13+ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- WorkManager precisa de agendamento exato em versões mais recentes -->
+    <!-- <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" /> -->
+
+    <application
+        android:name=".EscalaSocApplication"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.EscalaSOC"
+        android:networkSecurityConfig="@xml/network_security_config">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+                MSAL exige um redirect URI no formato:
+                msauth://<package_name>/<base64(signature_hash)>
+                O BrowserTabActivity captura esse redirect automaticamente.
+                Adicione também o intent-filter abaixo se usar Custom Tabs.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <!-- Substitua pelo hash da sua assinatura gerado pelo MSAL -->
+                <data
+                    android:host="br.com.leorvergani.escalasoc"
+                    android:path="/PLACEHOLDER_SIGNATURE_HASH"
+                    android:scheme="msauth" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            BrowserTabActivity do MSAL:
+            Capture o redirect depois do login Microsoft
+        -->
+        <activity
+            android:name="com.microsoft.identity.client.BrowserTabActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="br.com.leorvergani.escalasoc"
+                    android:path="/PLACEHOLDER_SIGNATURE_HASH"
+                    android:scheme="msauth" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            WorkManager: se usar HiltWorker, declare o provider padrão do WorkManager.
+            Com Hilt + HiltWorkerFactory, substitua o initializer padrão:
+        -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <!-- Remove o inicializador padrão do WorkManager para usar o Hilt -->
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+    </application>
+
+</manifest>

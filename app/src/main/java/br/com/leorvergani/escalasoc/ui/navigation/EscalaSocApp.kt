@@ -1,82 +1,93 @@
 package br.com.leorvergani.escalasoc.ui.navigation
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import br.com.leorvergani.escalasoc.ui.alerts.AlertsScreen
 import br.com.leorvergani.escalasoc.ui.calendar.CalendarScreen
 import br.com.leorvergani.escalasoc.ui.home.TodayScreen
+import br.com.leorvergani.escalasoc.ui.settings.ImportScaleScreen
 import br.com.leorvergani.escalasoc.ui.settings.SettingsScreen
 import br.com.leorvergani.escalasoc.ui.theme.EscalaSocTheme
 import br.com.leorvergani.escalasoc.ui.theme.SocBackground
-import br.com.leorvergani.escalasoc.ui.theme.SocBlue
-import br.com.leorvergani.escalasoc.ui.theme.SocMuted
+import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
+import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
-import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceSoft
-import br.com.leorvergani.escalasoc.ui.theme.SocText
+
+private data class NavTab(
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector = icon
+)
 
 @Composable
 fun EscalaSocApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
 
     val tabs = listOf(
-        "Hoje" to "🏠",
-        "Calendário" to "📅",
-        "Alertas" to "⚠️",
-        "Config" to "⚙️"
+        NavTab("Hoje", Icons.Outlined.Home, Icons.Filled.Home),
+        NavTab("Escala", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+        NavTab("Importar", Icons.Outlined.CloudUpload, Icons.Filled.CloudUpload),
+        NavTab("Alertas", Icons.Outlined.Warning, Icons.Filled.Warning),
+        NavTab("Perfil", Icons.Outlined.Person, Icons.Filled.Person)
     )
 
     Scaffold(
         containerColor = SocBackground,
-        topBar = {
-            SocTopBar()
-        },
         bottomBar = {
             NavigationBar(
                 containerColor = SocSurface,
                 tonalElevation = 0.dp
             ) {
                 tabs.forEachIndexed { index, item ->
+                    val selected = selectedTab == index
                     NavigationBarItem(
-                        selected = selectedTab == index,
+                        selected = selected,
                         onClick = { selectedTab = index },
                         icon = {
-                            Text(
-                                text = item.second,
-                                fontSize = 18.sp
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.icon,
+                                contentDescription = item.label,
+                                modifier = Modifier.size(24.dp)
                             )
                         },
                         label = {
-                            Text(
-                                text = item.first,
-                                fontSize = 11.sp
-                            )
+                            Text(text = item.label, style = MaterialTheme.typography.labelSmall)
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = SocBlue,
-                            selectedTextColor = SocText,
-                            indicatorColor = SocSurfaceSoft,
-                            unselectedIconColor = SocMuted,
-                            unselectedTextColor = SocMuted
+                            selectedIconColor = SocPrimary,
+                            selectedTextColor = SocPrimary,
+                            indicatorColor = SocPrimary.copy(alpha = 0.12f),
+                            unselectedIconColor = SocOnSurfaceVariant,
+                            unselectedTextColor = SocOnSurfaceVariant
                         )
                     )
                 }
@@ -92,42 +103,18 @@ fun EscalaSocApp() {
             when (selectedTab) {
                 0 -> TodayScreen()
                 1 -> CalendarScreen()
-                2 -> AlertsScreen()
-                3 -> SettingsScreen()
+                2 -> ImportScaleScreen()
+                3 -> AlertsScreen()
+                4 -> SettingsScreen()
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SocTopBar() {
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    text = "Escala SOC",
-                    color = SocText,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
-                )
-                Text(
-                    text = "Calendário inteligente de plantão",
-                    color = SocMuted,
-                    fontSize = 12.sp
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = SocBackground
-        )
-    )
-}
-
 @Preview(
     name = "Escala SOC Preview",
     showBackground = true,
-    backgroundColor = 0xFF0F172A,
+    backgroundColor = 0xFF0B0F19,
     widthDp = 390,
     heightDp = 844
 )

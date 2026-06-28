@@ -8,10 +8,9 @@ data class ShiftAlert(
     val severity: Severity,
     val date: LocalDate? = null
 ) {
-    enum class Severity {
-        Info,
-        Success,
-        Warning,
-        Critical
+    enum class Severity(val label: String) {
+        INFO("Info"),
+        ATENCAO("Atenção"),
+        CRITICO("Crítico")
     }
 }

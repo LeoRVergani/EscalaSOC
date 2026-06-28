@@ -4,60 +4,53 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import br.com.leorvergani.escalasoc.data.parser.ExcelFileValidator
-import br.com.leorvergani.escalasoc.data.parser.ScaleProbeResult
-import br.com.leorvergani.escalasoc.data.parser.ValidationResult
-import br.com.leorvergani.escalasoc.data.parser.XlsScaleProbeParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 class FileImportRepository(
-    private val context: Context,
-    private val parser: XlsScaleProbeParser = XlsScaleProbeParser()
+    private val context: Context
 ) {
-    suspend fun importScale(uri: Uri): ImportResult = withContext(Dispatchers.IO) {
-        val metadata = context.contentResolver.readMetadata(uri)
-        val fileName = metadata.displayName ?: "arquivo_sem_nome"
+    suspend fun importScale(uri: Uri): ImportResult = importLocalFile(uri)
 
-        val extension = when (val validation = ExcelFileValidator.validateFileName(fileName)) {
-            is ValidationResult.Valid -> validation.extension.orEmpty()
-            is ValidationResult.Invalid -> return@withContext ImportResult.Failure(validation.message)
+    suspend fun importLocalFile(uri: Uri): ImportResult = withContext(Dispatchers.IO) {
+        val metadata = context.contentResolver.readMetadata(uri)
+        val fileName = metadata.displayName ?: uri.lastPathSegment?.substringAfterLast('/') ?: "arquivo_sem_nome"
+        val extension = fileName.extensionOrNull()
+            ?: return@withContext ImportResult.Failure("Formato inválido. Selecione um arquivo .xls ou .xlsx.")
+
+        if (extension !in allowedExtensions) {
+            return@withContext ImportResult.Failure("Formato inválido. Selecione um arquivo .xls ou .xlsx.")
         }
 
         metadata.sizeBytes?.let { size ->
-            when (val validation = ExcelFileValidator.validateSize(size)) {
-                is ValidationResult.Valid -> Unit
-                is ValidationResult.Invalid -> return@withContext ImportResult.Failure(validation.message)
+            if (size > MaxFileSizeBytes) {
+                return@withContext ImportResult.Failure("Arquivo maior que 20 MB.")
             }
         }
 
-        val cacheFile = File(context.cacheDir, ExcelFileValidator.cacheFileNameFor(extension))
-        val copyResult = copyToCache(uri, cacheFile)
-        if (copyResult is CopyResult.Failure) {
-            return@withContext ImportResult.Failure(copyResult.message)
+        val cacheDir = File(context.cacheDir, CacheDirectoryName).apply { mkdirs() }
+        val cacheFile = File(cacheDir, "escala_importada.$extension")
+
+        val copiedSize = when (val copyResult = copyToCache(uri, cacheFile)) {
+            is CopyResult.Success -> copyResult.sizeBytes
+            is CopyResult.Failure -> return@withContext ImportResult.Failure(copyResult.message)
         }
 
-        val copiedSize = cacheFile.length()
-        when (val validation = ExcelFileValidator.validateSize(copiedSize)) {
-            is ValidationResult.Valid -> Unit
-            is ValidationResult.Invalid -> {
-                cacheFile.delete()
-                return@withContext ImportResult.Failure(validation.message)
-            }
+        if (copiedSize > MaxFileSizeBytes) {
+            cacheFile.delete()
+            return@withContext ImportResult.Failure("Arquivo maior que 20 MB.")
         }
 
-        when (val probeResult = parser.probe(cacheFile, extension)) {
-            is ScaleProbeResult.Success -> ImportResult.Success(
+        ImportResult.Success(
+            file = ImportedFileInfo(
                 fileName = fileName,
                 sizeBytes = copiedSize,
                 cachePath = cacheFile.absolutePath,
-                sheetNames = probeResult.sheetNames,
-                hasEscalistasSheet = probeResult.hasEscalistasSheet,
-                hasEscalaSheet = probeResult.hasEscalaSheet
+                extension = extension
             )
-            is ScaleProbeResult.Failure -> ImportResult.Failure(probeResult.message)
-        }
+        )
     }
 
     private fun copyToCache(uri: Uri, target: File): CopyResult {
@@ -72,33 +65,38 @@ class FileImportRepository(
                         if (read == -1) break
 
                         copiedBytes += read
-                        if (copiedBytes > ExcelFileValidator.MaxFileSizeBytes) {
+                        if (copiedBytes > MaxFileSizeBytes) {
                             target.delete()
-                            return CopyResult.Failure("O arquivo é maior que 20 MB.")
+                            return CopyResult.Failure("Arquivo maior que 20 MB.")
                         }
 
                         output.write(buffer, 0, read)
                     }
+
+                    CopyResult.Success(copiedBytes)
                 }
-                CopyResult.Success
-            } ?: CopyResult.Failure("Não foi possível abrir o arquivo selecionado.")
+            } ?: CopyResult.Failure("Não foi possível copiar o arquivo.")
         } catch (_: Throwable) {
             target.delete()
-            CopyResult.Failure("Falha ao copiar o arquivo para o cache interno do app.")
+            CopyResult.Failure("Não foi possível copiar o arquivo.")
         }
+    }
+
+    private fun String.extensionOrNull(): String? {
+        return substringAfterLast('.', missingDelimiterValue = "")
+            .lowercase(Locale.ROOT)
+            .takeIf { it.isNotBlank() }
+    }
+
+    private companion object {
+        const val MaxFileSizeBytes: Long = 20L * 1024L * 1024L
+        const val CacheDirectoryName = "imported-scale"
+        val allowedExtensions = setOf("xls", "xlsx")
     }
 }
 
 sealed interface ImportResult {
-    data class Success(
-        val fileName: String,
-        val sizeBytes: Long,
-        val cachePath: String,
-        val sheetNames: List<String>,
-        val hasEscalistasSheet: Boolean,
-        val hasEscalaSheet: Boolean
-    ) : ImportResult
-
+    data class Success(val file: ImportedFileInfo) : ImportResult
     data class Failure(val message: String) : ImportResult
 }
 
@@ -108,7 +106,7 @@ private data class FileMetadata(
 )
 
 private sealed interface CopyResult {
-    data object Success : CopyResult
+    data class Success(val sizeBytes: Long) : CopyResult
     data class Failure(val message: String) : CopyResult
 }
 
