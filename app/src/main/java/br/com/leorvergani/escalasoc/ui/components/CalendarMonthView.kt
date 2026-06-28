@@ -165,9 +165,9 @@ private fun DayCell(
 @Composable
 private fun CalendarLegend() {
     val items = listOf(
-        ShiftType.NOITE to ("Noite" to "22:00 - 06:00"),
-        ShiftType.MANHA to ("Manhã" to "06:00 - 14:00"),
-        ShiftType.TARDE to ("Tarde" to "14:00 - 22:00"),
+        ShiftType.NOITE to ("Noite" to "19:00 - 01:00"),
+        ShiftType.MANHA to ("Manhã" to "07:00 - 13:00"),
+        ShiftType.TARDE to ("Tarde" to "13:00 - 19:00"),
         ShiftType.FOLGA to ("Folga" to "—")
     )
 
