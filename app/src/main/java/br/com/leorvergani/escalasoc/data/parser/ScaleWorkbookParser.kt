@@ -93,8 +93,7 @@ class ScaleWorkbookParser {
         val names = mutableListOf<String>()
         for (rowIndex in 2..lastRowNum) {
             val name = getRow(rowIndex)?.getCell(2)?.text(formatter)?.trim().orEmpty()
-            if (name.isBlank()) continue
-            if (name.normalizedKey() in setOf("colaborador", "colaboradores", "nome", "analista", "tecnico")) continue
+            if (!name.isValidCollaboratorName()) continue
             names += name
         }
         return names.distinctBy { it.normalizedKey() }
@@ -138,26 +137,31 @@ class ScaleWorkbookParser {
         for (rowIndex in 2..31) {
             val row = getRow(rowIndex) ?: continue
             val date = row.getCell(0)?.dateFromCell(formatter, YearFallback) ?: continue
-            val notes = row.getCell(6)?.text(formatter)?.trim()?.takeIf { it.isNotBlank() }
+            val rawNotes = row.getCell(6)?.text(formatter)?.trim()?.takeIf { it.isNotBlank() }
+            val notes = rawNotes.relevantNoteFor(collaborator)
             val foundShift = ShiftColumns.firstNotNullOfOrNull { (columnIndex, type) ->
                 val cellText = row.getCell(columnIndex)?.text(formatter).orEmpty()
                 if (cellText.containsCollaborator(collaborator)) type else null
             }
             val status = statusByDate[date]
-            val type = foundShift ?: status.toShiftTypeFallback()
+            val missingTurnWithWorkSequence = foundShift == null && status.isWorkSequenceNumber()
+            val type = foundShift ?: if (missingTurnWithWorkSequence) ShiftType.INCONSISTENCIA else status.toShiftTypeFallback()
             val sourceStatus = status ?: foundShift?.code
+            val finalNotes = if (missingTurnWithWorkSequence) {
+                "Status origem: $status. Colaborador não encontrado nos turnos da aba Escala."
+            } else notes
 
             days += ShiftDay(
                 date = date,
                 dayOfWeek = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("pt-BR")),
                 type = type,
                 status = type.label,
-                label = labelFor(type, sourceStatus),
+                label = if (missingTurnWithWorkSequence) "Trabalho sem turno localizado" else labelFor(type, sourceStatus),
                 startTime = startTimeFor(type),
                 endTime = endTimeFor(type),
                 crossesMidnight = type == ShiftType.NOITE,
                 sourceStatus = sourceStatus,
-                notes = notes,
+                notes = finalNotes,
                 isRealData = true
             )
         }
@@ -237,6 +241,36 @@ class ScaleWorkbookParser {
         ShiftType.TARDE -> "19:00"
         ShiftType.NOITE -> "01:00"
         else -> null
+    }
+
+    private fun String?.isWorkSequenceNumber(): Boolean {
+        return this?.trim()?.matches(Regex("[1-6]")) == true
+    }
+
+    private fun String.isValidCollaboratorName(): Boolean {
+        val clean = trim()
+        if (clean.isBlank()) return false
+        if (clean.contains('/')) return false
+        if (clean.any { it.isDigit() }) return false
+        if (parseDateToken(clean.split(Regex("""\s+""")).first(), YearFallback) != null) return false
+        val blocked = setOf(
+            "diames", "diasemana", "data", "colaborador", "colaboradores", "escalista", "escalistas",
+            "tecnico", "tecnica", "analista", "nome", "turno", "escala"
+        )
+        val key = clean.normalizedKey()
+        if (key in blocked) return false
+        return clean.matches(Regex("[A-Za-zÀ-ÿ._-]{3,}"))
+    }
+
+    private fun String?.relevantNoteFor(collaborator: String): String? {
+        val note = this?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val tokens = note.split('/', ',', ';', '-', '\n').map { it.trim() }.filter { it.isNotBlank() }
+        val mentionedCollaborators = tokens.filter { it.isValidCollaboratorName() }
+        return when {
+            mentionedCollaborators.isEmpty() -> note
+            mentionedCollaborators.any { it.sameToken(collaborator) } -> note
+            else -> null
+        }
     }
 
     private fun String.containsCollaborator(collaborator: String): Boolean {

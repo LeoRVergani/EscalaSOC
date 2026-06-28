@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
@@ -97,12 +98,15 @@ fun PremiumHeader(
             )
         }
 
-        IconButton(onClick = onNotificationClick) {
-            Icon(
-                Icons.Outlined.Notifications,
-                contentDescription = "Notificações",
-                tint = SocOnBackground
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onNotificationClick) {
+                Icon(
+                    Icons.Outlined.Notifications,
+                    contentDescription = "Notificações",
+                    tint = SocOnBackground
+                )
+            }
+            SelectedCollaboratorBadge(collaborator = ScaleSession.selectedCollaborator)
         }
     }
 }

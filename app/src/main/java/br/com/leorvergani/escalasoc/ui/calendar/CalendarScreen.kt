@@ -147,11 +147,17 @@ private fun PeriodCalendarView(
                 Text(header, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = SocOnSurfaceVariant)
             }
         }
-        days.chunked(7).forEach { week ->
+        val startOffset = days.firstOrNull()?.date?.dayOfWeek?.value?.rem(7) ?: 0
+        val cells = List(startOffset) { null } + days
+        cells.chunked(7).forEach { week ->
             HorizontalDivider(color = SocOutline.copy(alpha = 0.22f), thickness = 0.5.dp)
             Row(modifier = Modifier.fillMaxWidth()) {
                 week.forEach { day ->
-                    PeriodDayCell(day = day, selected = selectedDay?.date == day.date, modifier = Modifier.weight(1f), onClick = { onDayClick(day) })
+                    if (day == null) {
+                        Spacer(Modifier.weight(1f).aspectRatio(1f))
+                    } else {
+                        PeriodDayCell(day = day, selected = selectedDay?.date == day.date, modifier = Modifier.weight(1f), onClick = { onDayClick(day) })
+                    }
                 }
                 repeat(7 - week.size) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
             }
@@ -188,7 +194,13 @@ private fun RealDayDetailCard(day: ShiftDay) {
         Text(day.date.format(DateTimeFormatter.ofPattern("dd 'de' MMMM 'de' yyyy", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.headlineSmall, color = SocOnSurface)
         Text(day.label, style = MaterialTheme.typography.titleMedium, color = color)
         Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
-        day.sourceStatus?.let { Text("Status origem: $it", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant) }
+        day.sourceStatus?.let { status ->
+            Text(
+                text = if (status.matches(Regex("[1-6]"))) "Sequência 6x1: $status" else "Status origem: $status",
+                style = MaterialTheme.typography.bodySmall,
+                color = SocOnSurfaceVariant
+            )
+        }
         day.notes?.let { Text("Observações: $it", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant) }
     }
 }

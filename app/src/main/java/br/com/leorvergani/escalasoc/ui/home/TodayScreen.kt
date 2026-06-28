@@ -37,6 +37,7 @@ import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
+import br.com.leorvergani.escalasoc.ui.components.SelectedCollaboratorBadge
 import br.com.leorvergani.escalasoc.ui.components.SocLogo
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
@@ -100,6 +101,26 @@ private fun RealDashboard(result: ScaleParseResult) {
         EventLine("Próxima folga", nextRest)
         Text("Dias seguidos reais: $consecutive", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
     }
+
+    RealWeekSummary(result)
+}
+
+@Composable
+private fun RealWeekSummary(result: ScaleParseResult) {
+    val worked = result.days.count { it.type.isWorkShift }
+    val rest = result.days.size - worked
+    val hours = worked * 6
+    SocCard(borderColor = SocOutline.copy(alpha = 0.45f)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Resumo do período", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+            RealBadge(result.selectedCollaborator.orEmpty())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            SummaryMetric("Trabalho", "${worked}d", Modifier.weight(1f))
+            SummaryMetric("Folga", "${rest}d", Modifier.weight(1f))
+            SummaryMetric("Horas", "${hours}h", Modifier.weight(1f))
+        }
+    }
 }
 
 @Composable
@@ -138,15 +159,7 @@ private fun DashboardHeader() {
             Spacer(Modifier.width(8.dp))
             Text("ESCALA SOC", style = MaterialTheme.typography.titleLarge, color = SocOnBackground)
         }
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(SocPrimary),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("AS", style = MaterialTheme.typography.labelLarge, color = SocOnPrimary, fontWeight = FontWeight.Bold)
-        }
+        SelectedCollaboratorBadge(collaborator = ScaleSession.selectedCollaborator)
     }
 }
 

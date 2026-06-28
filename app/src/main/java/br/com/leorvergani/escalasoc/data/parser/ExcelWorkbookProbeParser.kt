@@ -120,14 +120,16 @@ class ExcelWorkbookProbeParser {
     private fun candidateNameOrNull(value: String): String? {
         val clean = value.trim().replace(Regex("""\s+"""), " ")
         if (clean.length !in 5..60) return null
+        if (clean.contains('/')) return null
         if (clean.any { it.isDigit() }) return null
         if (!clean.any { it.isLetter() }) return null
         if (clean.split(' ').size < 2) return null
 
         val normalized = clean.normalizedKey()
         val blocked = listOf(
-            "nome", "escala", "turno", "data", "folga", "manha", "tarde", "noite",
-            "horario", "entrada", "saida", "matricula", "funcionario", "analista", "tecnico"
+            "nome", "escala", "turno", "data", "diames", "diasemana", "colaborador", "escalista",
+            "folga", "manha", "tarde", "noite", "horario", "entrada", "saida", "matricula",
+            "funcionario", "analista", "tecnico"
         )
         if (blocked.any { normalized == it || normalized.startsWith("$it ") }) return null
 

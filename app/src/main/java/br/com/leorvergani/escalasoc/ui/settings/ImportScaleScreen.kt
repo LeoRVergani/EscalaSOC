@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -54,6 +52,7 @@ import br.com.leorvergani.escalasoc.data.importer.ImportResult
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.parser.ScaleWorkbookParser
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
 import br.com.leorvergani.escalasoc.ui.components.ImportOptionCard
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.SocCard
@@ -119,8 +118,12 @@ fun ImportScaleScreen() {
                     )
                     parseResult = parsed
                     selectedTechnician = parsed.selectedCollaborator.orEmpty()
-                    ScaleSession.lastParseResult = parsed
-                    ScaleSession.selectedCollaborator = parsed.selectedCollaborator
+                    ScaleSession.updateParseResult(
+                        result = parsed,
+                        cachePath = result.file.cachePath,
+                        fileSizeBytes = result.file.sizeBytes,
+                        fileExtension = result.file.extension
+                    )
                 }
                 is ImportResult.Failure -> {
                     errorMessage = result.message
@@ -172,9 +175,9 @@ fun ImportScaleScreen() {
 
                 if (result.collaborators.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
-                    TechnicianSelectorCard(
-                        technicians = result.collaborators,
-                        selectedTechnician = selectedTechnician,
+                    CollaboratorSelectorCard(
+                        collaborators = result.collaborators,
+                        selectedCollaborator = selectedTechnician,
                         onSelect = { collaborator ->
                             selectedTechnician = collaborator
                             val reparsed = scaleParser.parse(
@@ -184,8 +187,7 @@ fun ImportScaleScreen() {
                                 selectedCollaborator = collaborator
                             )
                             parseResult = reparsed
-                            ScaleSession.lastParseResult = reparsed
-                            ScaleSession.selectedCollaborator = reparsed.selectedCollaborator
+                            ScaleSession.updateParseResult(reparsed)
                         }
                     )
                 }
@@ -331,56 +333,6 @@ private fun DiagnosticLine(label: String, ok: Boolean) {
         style = MaterialTheme.typography.bodySmall,
         color = color
     )
-}
-
-@Composable
-private fun TechnicianSelectorCard(
-    technicians: List<String>,
-    selectedTechnician: String,
-    onSelect: (String) -> Unit
-) {
-    SocCard(borderColor = SocPrimary.copy(alpha = 0.35f)) {
-        Text("Técnico/analista", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-        Text("Ao trocar o colaborador, a escala é reprocessada em memória.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-        technicians.chunked(2).forEach { rowItems ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                rowItems.forEach { technician ->
-                    TechnicianChip(
-                        text = technician,
-                        selected = selectedTechnician == technician,
-                        onClick = { onSelect(technician) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun TechnicianChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val color = if (selected) SocPrimary else SocOnSurfaceVariant
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(color.copy(alpha = if (selected) 0.18f else 0.08f))
-            .border(1.dp, color.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (selected) {
-            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(SocPrimary))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(text = text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 @Composable
