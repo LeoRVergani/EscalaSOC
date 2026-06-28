@@ -137,8 +137,7 @@ class ScaleWorkbookParser {
         for (rowIndex in 2..31) {
             val row = getRow(rowIndex) ?: continue
             val date = row.getCell(0)?.dateFromCell(formatter, YearFallback) ?: continue
-            val rawNotes = row.getCell(6)?.text(formatter)?.trim()?.takeIf { it.isNotBlank() }
-            val notes = rawNotes.relevantNoteFor(collaborator)
+            val notes = row.getCell(6)?.text(formatter)?.trim()?.takeIf { it.isNotBlank() }
             val foundShift = ShiftColumns.firstNotNullOfOrNull { (columnIndex, type) ->
                 val cellText = row.getCell(columnIndex)?.text(formatter).orEmpty()
                 if (cellText.containsCollaborator(collaborator)) type else null
@@ -262,16 +261,6 @@ class ScaleWorkbookParser {
         return clean.matches(Regex("[A-Za-zÀ-ÿ._-]{3,}"))
     }
 
-    private fun String?.relevantNoteFor(collaborator: String): String? {
-        val note = this?.trim()?.takeIf { it.isNotBlank() } ?: return null
-        val tokens = note.split('/', ',', ';', '-', '\n').map { it.trim() }.filter { it.isNotBlank() }
-        val mentionedCollaborators = tokens.filter { it.isValidCollaboratorName() }
-        return when {
-            mentionedCollaborators.isEmpty() -> note
-            mentionedCollaborators.any { it.sameToken(collaborator) } -> note
-            else -> null
-        }
-    }
 
     private fun String.containsCollaborator(collaborator: String): Boolean {
         return split('/', '\n', ',', ';')

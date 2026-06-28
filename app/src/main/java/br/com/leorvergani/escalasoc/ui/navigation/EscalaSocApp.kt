@@ -1,5 +1,6 @@
 package br.com.leorvergani.escalasoc.ui.navigation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import br.com.leorvergani.escalasoc.ui.settings.SettingsScreen
 import br.com.leorvergani.escalasoc.ui.theme.EscalaSocTheme
 import br.com.leorvergani.escalasoc.ui.theme.SocBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
+import br.com.leorvergani.escalasoc.ui.theme.SocOutline
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 
@@ -51,7 +53,6 @@ private data class NavTab(
 @Composable
 fun EscalaSocApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
-
     val tabs = listOf(
         NavTab("Hoje", Icons.Outlined.Home, Icons.Filled.Home),
         NavTab("Escala", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
@@ -63,33 +64,39 @@ fun EscalaSocApp() {
     Scaffold(
         containerColor = SocBackground,
         bottomBar = {
-            NavigationBar(
-                containerColor = SocSurface,
+            Surface(
+                color = SocSurface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, SocOutline.copy(alpha = 0.35f)),
                 tonalElevation = 0.dp
             ) {
-                tabs.forEachIndexed { index, item ->
-                    val selected = selectedTab == index
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { selectedTab = index },
-                        icon = {
-                            Icon(
-                                imageVector = if (selected) item.selectedIcon else item.icon,
-                                contentDescription = item.label,
-                                modifier = Modifier.size(24.dp)
+                NavigationBar(
+                    containerColor = SocSurface.copy(alpha = 0.94f),
+                    tonalElevation = 0.dp
+                ) {
+                    tabs.forEachIndexed { index, item ->
+                        val selected = selectedTab == index
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { selectedTab = index },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.icon,
+                                    contentDescription = item.label,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            },
+                            label = {
+                                Text(text = item.label, style = MaterialTheme.typography.labelSmall)
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = SocPrimary,
+                                selectedTextColor = SocPrimary,
+                                indicatorColor = if (item.label == "Importar") SocPrimary.copy(alpha = 0.20f) else SocPrimary.copy(alpha = 0.16f),
+                                unselectedIconColor = SocOnSurfaceVariant,
+                                unselectedTextColor = SocOnSurfaceVariant
                             )
-                        },
-                        label = {
-                            Text(text = item.label, style = MaterialTheme.typography.labelSmall)
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = SocPrimary,
-                            selectedTextColor = SocPrimary,
-                            indicatorColor = SocPrimary.copy(alpha = 0.12f),
-                            unselectedIconColor = SocOnSurfaceVariant,
-                            unselectedTextColor = SocOnSurfaceVariant
                         )
-                    )
+                    }
                 }
             }
         }

@@ -7,8 +7,11 @@ import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 class GenerateScaleAlertsUseCase {
+    private val AlertDateFormatter = DateTimeFormatter.ofPattern("dd/MM")
+
     operator fun invoke(result: ScaleParseResult): List<ShiftAlert> {
         val alerts = mutableListOf<ShiftAlert>()
         val days = result.days.sortedBy { it.date }
@@ -31,7 +34,7 @@ class GenerateScaleAlertsUseCase {
                 date = day.date
             )
         }
-        if (alerts.none { it.title == "Regra 6x1" && it.severity == ShiftAlert.Severity.CRITICO }) {
+        if (alerts.none { it.title.contains("6x1") && it.severity == ShiftAlert.Severity.CRITICO }) {
             alerts += ShiftAlert(
                 title = "Regra 6x1 dentro do limite",
                 message = "Nenhuma sequência acima de 6 dias trabalhados foi encontrada.",
@@ -49,7 +52,7 @@ class GenerateScaleAlertsUseCase {
             if (rest < 11) {
                 alerts += ShiftAlert(
                     title = "Descanso menor que 11h",
-                    message = "${previous.date} ${previous.type.label} → ${next.date} ${next.type.label}: ${rest}h de descanso.",
+                    message = "${previous.date.format(AlertDateFormatter)} ${previous.type.label} → ${next.date.format(AlertDateFormatter)} ${next.type.label}: ${rest}h de descanso.",
                     severity = ShiftAlert.Severity.CRITICO,
                     date = next.date
                 )

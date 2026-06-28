@@ -1,5 +1,7 @@
 package br.com.leorvergani.escalasoc.ui.home
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Icon
@@ -29,6 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
@@ -36,18 +45,20 @@ import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
-import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.SelectedCollaboratorBadge
-import br.com.leorvergani.escalasoc.ui.components.SocLogo
+import br.com.leorvergani.escalasoc.ui.components.SocAppTitle
+import br.com.leorvergani.escalasoc.ui.components.SocCard
+import br.com.leorvergani.escalasoc.ui.components.SocShieldLogo
+import br.com.leorvergani.escalasoc.ui.components.shiftColor
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocOutline
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
+import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import br.com.leorvergani.escalasoc.ui.theme.SocTertiary
-import br.com.leorvergani.escalasoc.ui.components.shiftColor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -55,11 +66,11 @@ import java.util.Locale
 @Composable
 fun TodayScreen() {
     val parseResult = ScaleSession.lastParseResult
-    ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)) {
+    ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 108.dp)) {
         DashboardHeader()
         if (parseResult == null || parseResult.days.isEmpty()) {
-            NextTurnDemoCard()
-            DemoWeekSummary()
+            NextTurnHeroCard(day = null, result = null, outOfPeriod = false)
+            DemoPeriodSummary()
         } else {
             RealDashboard(parseResult)
         }
@@ -73,75 +84,14 @@ private fun RealDashboard(result: ScaleParseResult) {
     val inPeriod = result.periodStart != null && result.periodEnd != null && !today.isBefore(result.periodStart) && !today.isAfter(result.periodEnd)
     val referenceDate = if (inPeriod) today else result.periodStart ?: today
     val todayShift = result.days.firstOrNull { it.date == referenceDate }
-    val nextShift = result.days.firstOrNull { it.date.isAfter(referenceDate) && it.type.isWorkShift }
+    val nextShift = result.days.firstOrNull { !it.date.isBefore(referenceDate) && it.type.isWorkShift }
+        ?: result.days.firstOrNull { it.type.isWorkShift }
     val nextRest = result.days.firstOrNull { !it.date.isBefore(referenceDate) && !it.type.isWorkShift }
     val consecutive = result.days.filter { !it.date.isAfter(referenceDate) }.takeLastWhile { it.type.isWorkShift }.size
 
-    SocCard(borderColor = (todayShift?.let { shiftColor(it.type) } ?: SocPrimary).copy(alpha = 0.40f)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("ESCALA REAL", style = MaterialTheme.typography.labelMedium, color = SocOnSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            RealBadge(result.selectedCollaborator.orEmpty())
-        }
-        if (!inPeriod) {
-            Text("Data atual fora do período da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-            Text("Exibindo exemplo do primeiro dia processado.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-        }
-        todayShift?.let { day ->
-            Text(day.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy, EEEE", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-            Text(day.label, style = MaterialTheme.typography.headlineSmall, color = shiftColor(day.type))
-            Text(day.timeLabel, style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-            if (!day.notes.isNullOrBlank()) Text("Obs: ${day.notes}", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-        } ?: Text("Nenhum dia encontrado para a data de referência.", style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
-    }
-
-    SocCard(borderColor = SocOutline.copy(alpha = 0.45f)) {
-        Text("Próximos eventos", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-        EventLine("Próximo turno", nextShift)
-        EventLine("Próxima folga", nextRest)
-        Text("Dias seguidos reais: $consecutive", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-    }
-
-    RealWeekSummary(result)
-}
-
-@Composable
-private fun RealWeekSummary(result: ScaleParseResult) {
-    val worked = result.days.count { it.type.isWorkShift }
-    val rest = result.days.size - worked
-    val hours = worked * 6
-    SocCard(borderColor = SocOutline.copy(alpha = 0.45f)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Resumo do período", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-            RealBadge(result.selectedCollaborator.orEmpty())
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            SummaryMetric("Trabalho", "${worked}d", Modifier.weight(1f))
-            SummaryMetric("Folga", "${rest}d", Modifier.weight(1f))
-            SummaryMetric("Horas", "${hours}h", Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun EventLine(label: String, day: ShiftDay?) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
-        Text(day?.let { "${it.date.format(DateTimeFormatter.ofPattern("dd/MM"))} • ${it.label}" } ?: "Não encontrado", style = MaterialTheme.typography.bodyMedium, color = day?.let { shiftColor(it.type) } ?: SocOnSurfaceVariant)
-    }
-}
-
-@Composable
-private fun RealBadge(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(SocTertiary.copy(alpha = 0.14f))
-            .border(1.dp, SocTertiary.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-    ) {
-        Text(text.ifBlank { "real" }, style = MaterialTheme.typography.labelSmall, color = SocTertiary, fontWeight = FontWeight.Bold)
-    }
+    NextTurnHeroCard(day = nextShift ?: todayShift, result = result, outOfPeriod = !inPeriod)
+    QuickEventsCard(todayShift = todayShift, nextShift = nextShift, nextRest = nextRest, consecutive = consecutive)
+    RealPeriodSummary(result)
 }
 
 @Composable
@@ -155,42 +105,186 @@ private fun DashboardHeader() {
             IconButton(onClick = {}) {
                 Icon(Icons.Default.Menu, contentDescription = "Menu", tint = SocOnBackground)
             }
-            SocLogo(modifier = Modifier.size(26.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("ESCALA SOC", style = MaterialTheme.typography.titleLarge, color = SocOnBackground)
+            SocAppTitle(compact = true, uppercase = true)
         }
         SelectedCollaboratorBadge(collaborator = ScaleSession.selectedCollaborator)
     }
 }
 
 @Composable
-private fun NextTurnDemoCard() {
-    SocCard(borderColor = SocPrimary.copy(alpha = 0.35f)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+private fun NextTurnHeroCard(
+    day: ShiftDay?,
+    result: ScaleParseResult?,
+    outOfPeriod: Boolean
+) {
+    val accent = day?.let { shiftColor(it.type) } ?: SocPrimary
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.38f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF0B2A61), Color(0xFF111A3E), Color(0xFF33136B))
+                    )
+                )
+                .padding(18.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("PRÓXIMO TURNO", style = MaterialTheme.typography.labelMedium, color = SocOnSurfaceVariant)
-                    Spacer(Modifier.width(8.dp))
-                    DemoBadge()
+            NocHeroTexture()
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("PRÓXIMO TURNO", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.76f), fontWeight = FontWeight.Black)
+                    if (result == null) DemoBadge() else ShiftBadge(day?.type ?: ShiftType.INDEFINIDO, accent)
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Importe uma escala para ver seu próximo turno",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = SocOnSurface
-                )
-                Text(
-                    text = "O arquivo já pode ser selecionado e analisado, mas os dias ainda não são convertidos em escala real.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SocOnSurfaceVariant
-                )
+
+                if (day == null || result == null) {
+                    Text("Importe uma escala para ver seu próximo turno", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("A análise local da planilha mantém os dados no cache interno do app.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.70f))
+                    ImportVisualButton()
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SocShieldLogo(modifier = Modifier.size(54.dp), accent = accent)
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(day.label, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Black)
+                            Text(day.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy, EEEE", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.72f))
+                            Text(day.timeLabel, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text("Técnico: ${result.selectedCollaborator.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                    if (outOfPeriod) {
+                        Text(
+                            "Data atual fora do período da escala. Exibindo próximo turno do período.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFDE68A)
+                        )
+                    }
+                }
             }
         }
-        ImportVisualButton()
+    }
+}
+
+@Composable
+private fun NocHeroTexture() {
+    Canvas(modifier = Modifier.fillMaxWidth().height(172.dp)) {
+        val grid = Color.White.copy(alpha = 0.08f)
+        for (x in 0..size.width.toInt() step 42) {
+            drawLine(grid, Offset(x.toFloat(), size.height * 0.12f), Offset(x.toFloat() + 72f, size.height), 0.8f)
+        }
+        for (i in 0..7) {
+            val x = size.width * (0.12f + i * 0.11f)
+            val y = size.height * (0.30f + (i % 3) * 0.16f)
+            drawCircle(Color(0xFF60A5FA).copy(alpha = 0.22f), radius = 4f, center = Offset(x, y))
+            drawCircle(Color.White.copy(alpha = 0.10f), radius = 16f, center = Offset(x, y), style = Stroke(width = 1f))
+        }
+    }
+}
+
+@Composable
+private fun QuickEventsCard(
+    todayShift: ShiftDay?,
+    nextShift: ShiftDay?,
+    nextRest: ShiftDay?,
+    consecutive: Int
+) {
+    SocCard(borderColor = SocOutline.copy(alpha = 0.38f), containerColor = SocSurface.copy(alpha = 0.84f)) {
+        Text("Eventos da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+        EventLine("Hoje", todayShift)
+        EventLine("Próximo turno", nextShift)
+        EventLine("Próxima folga", nextRest)
+        Text("Dias seguidos reais: $consecutive", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+    }
+}
+
+@Composable
+private fun EventLine(label: String, day: ShiftDay?) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
+        Text(
+            text = day?.let { "${it.date.format(DateTimeFormatter.ofPattern("dd/MM"))} • ${it.label}" } ?: "Não encontrado",
+            style = MaterialTheme.typography.bodyMedium,
+            color = day?.let { shiftColor(it.type) } ?: SocOnSurfaceVariant,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun RealPeriodSummary(result: ScaleParseResult) {
+    val worked = result.days.count { it.type.isWorkShift }
+    val rest = result.days.size - worked
+    val hours = worked * 6
+    PeriodSummary(title = "RESUMO DO PERÍODO", subtitle = result.periodLabel(), demo = false, worked = worked, rest = rest, hours = hours)
+}
+
+@Composable
+private fun DemoPeriodSummary() {
+    PeriodSummary(title = "RESUMO DA SEMANA", subtitle = "Demonstração", demo = true, worked = 5, rest = 2, hours = 40)
+}
+
+@Composable
+private fun PeriodSummary(title: String, subtitle: String, demo: Boolean, worked: Int, rest: Int, hours: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text(title, style = MaterialTheme.typography.labelLarge, color = SocOnSurfaceVariant, fontWeight = FontWeight.Black)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+            }
+            if (demo) DemoBadge()
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            SummaryMetric("Trabalho", "${worked}d", Icons.Default.Work, SocPrimary, Modifier.weight(1f))
+            SummaryMetric("Folga", "${rest}d", Icons.Default.BeachAccess, SocTertiary, Modifier.weight(1f))
+            SummaryMetric("Horas", "${hours}h", Icons.Default.Schedule, Color(0xFFF59E0B), Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun SummaryMetric(label: String, value: String, icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(SocSurfaceElevated.copy(alpha = 0.90f))
+            .border(1.dp, color.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+        }
+        Text(value, style = MaterialTheme.typography.titleLarge, color = SocOnSurface, fontWeight = FontWeight.Black)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp)).background(color))
+    }
+}
+
+@Composable
+private fun SafetyCard() {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = SocSurfaceElevated.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, SocTertiary.copy(alpha = 0.30f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(SocTertiary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Security, contentDescription = null, tint = SocTertiary)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Mantenha-se seguro", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+                Text("Fique atento aos alertas e siga as políticas de segurança.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocOnSurfaceVariant)
+        }
     }
 }
 
@@ -198,82 +292,27 @@ private fun NextTurnDemoCard() {
 private fun ImportVisualButton() {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = SocPrimary.copy(alpha = 0.16f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SocPrimary.copy(alpha = 0.35f))
+        color = Color.White.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Importar escala", style = MaterialTheme.typography.labelLarge, color = SocPrimary)
+        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Importar escala", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
     }
 }
 
 @Composable
-private fun DemoWeekSummary() {
-    SocCard(borderColor = SocOutline.copy(alpha = 0.45f)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Resumo da semana", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-            DemoBadge()
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            SummaryMetric("Trabalho", "5d", Modifier.weight(1f))
-            SummaryMetric("Folga", "2d", Modifier.weight(1f))
-            SummaryMetric("Horas", "40h", Modifier.weight(1f))
-        }
-        Text(
-            text = "Valores demonstrativos enquanto a escala real não for processada.",
-            style = MaterialTheme.typography.bodySmall,
-            color = SocOnSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun SummaryMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(SocSurfaceElevated)
-            .border(1.dp, SocOutline.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+private fun ShiftBadge(type: ShiftType, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(color.copy(alpha = 0.18f))
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
-        Text(value, style = MaterialTheme.typography.titleLarge, color = SocOnSurface)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
-    }
-}
-
-@Composable
-private fun SafetyCard() {
-    SocCard(borderColor = SocTertiary.copy(alpha = 0.35f), containerColor = SocSurfaceElevated) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SocTertiary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Security, contentDescription = null, tint = SocTertiary)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Mantenha-se seguro", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-                Text(
-                    text = "Confira descanso, viradas de turno e regras 6x1 quando a escala for processada.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SocOnSurfaceVariant
-                )
-            }
-        }
+        Text(type.label, style = MaterialTheme.typography.labelSmall, color = SocOnPrimary, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -282,10 +321,17 @@ private fun DemoBadge() {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(SocPrimary.copy(alpha = 0.14f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+            .background(SocPrimary.copy(alpha = 0.16f))
+            .border(1.dp, SocPrimary.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text("demo", style = MaterialTheme.typography.labelSmall, color = SocPrimary, fontWeight = FontWeight.Bold)
     }
+}
+
+private fun ScaleParseResult.periodLabel(): String {
+    val start = periodStart ?: return "Escala processada"
+    val end = periodEnd ?: return "Escala processada"
+    val formatter = DateTimeFormatter.ofPattern("dd MMM", Locale.forLanguageTag("pt-BR"))
+    return "${start.format(formatter)} - ${end.format(formatter)} ${end.year}"
 }

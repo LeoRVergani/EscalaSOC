@@ -89,13 +89,7 @@ fun PremiumHeader(
                 Icon(Icons.Default.Menu, contentDescription = "Menu", tint = SocOnBackground)
             }
             Spacer(Modifier.width(6.dp))
-            SocLogo(modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Escala SOC",
-                style = MaterialTheme.typography.titleLarge,
-                color = SocOnBackground
-            )
+            SocAppTitle(compact = true)
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {

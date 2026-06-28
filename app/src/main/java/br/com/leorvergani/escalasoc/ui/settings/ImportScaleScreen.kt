@@ -56,11 +56,11 @@ import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
 import br.com.leorvergani.escalasoc.ui.components.ImportOptionCard
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.SocCard
+import br.com.leorvergani.escalasoc.ui.components.SocPremiumBackground
 import br.com.leorvergani.escalasoc.ui.components.SuccessStatusPill
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
 import br.com.leorvergani.escalasoc.ui.theme.AlertWarning
 import br.com.leorvergani.escalasoc.ui.theme.ShiftFolga
-import br.com.leorvergani.escalasoc.ui.theme.SocBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
@@ -133,19 +133,19 @@ fun ImportScaleScreen() {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SocBackground)
-            .padding(horizontal = 16.dp)
-    ) {
-        PremiumHeader()
-
+    SocPremiumBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
         ) {
+            PremiumHeader()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
             Spacer(Modifier.height(16.dp))
 
             Text(
@@ -203,7 +203,12 @@ fun ImportScaleScreen() {
 
             Spacer(Modifier.height(24.dp))
             OfficialTemplateCard()
+            if (cachePath.isNotBlank()) {
+                Spacer(Modifier.height(16.dp))
+                TechnicalDetailsCard(cachePath = cachePath)
+            }
             Spacer(Modifier.height(100.dp))
+            }
         }
     }
 }
@@ -260,18 +265,11 @@ private fun LocalFileCard(
                             Text("Aguarde a validação inicial da planilha.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
                         }
                         LocalImportState.Success -> {
-                            SuccessStatusPill(text = "Arquivo copiado para análise", color = ShiftFolga)
+                            SuccessStatusPill(text = "Escala analisada com sucesso", color = ShiftFolga)
                             Spacer(Modifier.height(8.dp))
-                            Text(text = fileName, style = MaterialTheme.typography.bodyMedium, color = SocOnSurface)
+                            Text(text = fileName, style = MaterialTheme.typography.bodyMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Tamanho: ${formatBytes(fileSizeBytes)}", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-                            Text(
-                                text = "Cache: $cachePath",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SocOnSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text("Status: Próxima etapa: analisar abas e técnicos da planilha.", style = MaterialTheme.typography.bodySmall, color = SocPrimary)
+                            Text("Status: arquivo processado e pronto para seleção do técnico.", style = MaterialTheme.typography.bodySmall, color = SocPrimary)
                         }
                         LocalImportState.Error -> {
                             Text(errorMessage.ifBlank { "Não foi possível copiar o arquivo." }, style = MaterialTheme.typography.titleSmall, color = AlertCritical)
@@ -282,6 +280,20 @@ private fun LocalFileCard(
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocOnSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+private fun TechnicalDetailsCard(cachePath: String) {
+    SocCard(containerColor = SocSurfaceElevated, borderColor = Color.Transparent) {
+        Text("Detalhes técnicos", style = MaterialTheme.typography.labelLarge, color = SocOnSurface)
+        Text(
+            text = "Cache interno: $cachePath",
+            style = MaterialTheme.typography.bodySmall,
+            color = SocOnSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

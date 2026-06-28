@@ -40,8 +40,8 @@ import br.com.leorvergani.escalasoc.ui.components.CalendarMonthView
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScheduleDetailCard
 import br.com.leorvergani.escalasoc.ui.components.SocCard
+import br.com.leorvergani.escalasoc.ui.components.SocPremiumBackground
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
-import br.com.leorvergani.escalasoc.ui.theme.SocBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
@@ -59,26 +59,27 @@ private val weekHeaders = listOf("DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB
 fun CalendarScreen() {
     val parseResult = ScaleSession.lastParseResult
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SocBackground)
-            .padding(horizontal = 16.dp)
-    ) {
-        PremiumHeader()
-
+    SocPremiumBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
         ) {
-            Spacer(Modifier.height(16.dp))
-            if (parseResult == null || parseResult.days.isEmpty()) {
-                DemoCalendarContent()
-            } else {
-                RealCalendarContent(parseResult)
+            PremiumHeader()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Spacer(Modifier.height(16.dp))
+                if (parseResult == null || parseResult.days.isEmpty()) {
+                    DemoCalendarContent()
+                } else {
+                    RealCalendarContent(parseResult)
+                }
+                Spacer(Modifier.height(100.dp))
             }
-            Spacer(Modifier.height(100.dp))
         }
     }
 }
@@ -189,10 +190,19 @@ private fun PeriodDayCell(day: ShiftDay, selected: Boolean, modifier: Modifier =
 @Composable
 private fun RealDayDetailCard(day: ShiftDay) {
     val color = shiftColor(day.type)
-    SocCard(borderColor = color.copy(alpha = 0.40f)) {
-        Text(day.dayOfWeek.uppercase(Locale.forLanguageTag("pt-BR")), style = MaterialTheme.typography.labelMedium, color = SocOnSurfaceVariant)
-        Text(day.date.format(DateTimeFormatter.ofPattern("dd 'de' MMMM 'de' yyyy", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.headlineSmall, color = SocOnSurface)
-        Text(day.label, style = MaterialTheme.typography.titleMedium, color = color)
+    SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = SocPrimary.copy(alpha = 0.08f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(18.dp).clip(CircleShape).background(color))
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(day.dayOfWeek.uppercase(Locale.forLanguageTag("pt-BR")), style = MaterialTheme.typography.labelMedium, color = SocOnSurfaceVariant)
+                Text(day.date.format(DateTimeFormatter.ofPattern("dd 'de' MMMM 'de' yyyy", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.titleLarge, color = SocOnSurface)
+            }
+        }
+        HorizontalDivider(color = SocOutline.copy(alpha = 0.28f))
+        Text(day.label, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
         Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
         day.sourceStatus?.let { status ->
             Text(
@@ -201,7 +211,15 @@ private fun RealDayDetailCard(day: ShiftDay) {
                 color = SocOnSurfaceVariant
             )
         }
-        day.notes?.let { Text("Observações: $it", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant) }
+        day.notes?.takeIf { it.isNotBlank() }?.let { note ->
+            val collaborator = ScaleSession.selectedCollaborator.orEmpty()
+            val label = if (collaborator.isNotBlank() && note.contains(collaborator, ignoreCase = true)) {
+                "Observação do técnico"
+            } else {
+                "Equipe"
+            }
+            Text("$label: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+        }
     }
 }
 
@@ -217,7 +235,8 @@ private fun RealLegend() {
         ShiftType.BH to "BH",
         ShiftType.AFASTAMENTO to "Afastamento"
     )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SocCard(borderColor = SocOutline.copy(alpha = 0.32f), containerColor = SocPrimary.copy(alpha = 0.06f)) {
+        Text("Legenda", style = MaterialTheme.typography.titleSmall, color = SocOnSurface)
         items.chunked(2).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 rowItems.forEach { (type, label) ->

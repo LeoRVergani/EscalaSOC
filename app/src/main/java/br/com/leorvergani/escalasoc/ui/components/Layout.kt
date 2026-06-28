@@ -1,6 +1,5 @@
 package br.com.leorvergani.escalasoc.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -18,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import br.com.leorvergani.escalasoc.ui.theme.SocBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocBlue
 import br.com.leorvergani.escalasoc.ui.theme.SocMuted
 import br.com.leorvergani.escalasoc.ui.theme.SocText
@@ -28,15 +26,16 @@ fun ScreenContainer(
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SocBackground)
-            .verticalScroll(rememberScrollState())
-            .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        content()
+    SocPremiumBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            content()
+        }
     }
 }
 

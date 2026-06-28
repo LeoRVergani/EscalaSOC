@@ -1,5 +1,7 @@
 package br.com.leorvergani.escalasoc.ui.alerts
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.usecase.GenerateScaleAlertsUseCase
@@ -11,6 +13,10 @@ import br.com.leorvergani.escalasoc.ui.components.SectionHeader
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
+import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
+import java.time.format.DateTimeFormatter
+
+private val AlertDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 @Composable
 fun AlertsScreen() {
@@ -29,9 +35,10 @@ fun AlertsScreen() {
             return@ScreenContainer
         }
 
-        SocCard {
-            androidx.compose.material3.Text("Técnico: ${result.selectedCollaborator.orEmpty()}", color = SocOnSurface)
-            androidx.compose.material3.Text("Período: ${result.periodStart} a ${result.periodEnd}", color = SocOnSurfaceVariant)
+        SocCard(borderColor = SocPrimary.copy(alpha = 0.35f)) {
+            Text("Técnico: ${result.selectedCollaborator.orEmpty()}", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+            Text("Período: ${result.periodStart} a ${result.periodEnd}", color = SocOnSurfaceVariant)
+            Text("${alerts.size} alertas gerados a partir da escala real.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
 
         if (alerts.isEmpty()) {
@@ -45,7 +52,7 @@ fun AlertsScreen() {
                     title = alert.title,
                     message = alert.message,
                     severity = alert.severity,
-                    dateLabel = alert.date?.toString() ?: alert.severity.label
+                    dateLabel = alert.date?.format(AlertDateFormatter) ?: alert.severity.label
                 )
             }
         }
