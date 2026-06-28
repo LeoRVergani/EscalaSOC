@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
@@ -28,6 +27,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +45,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
+import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
@@ -74,9 +80,16 @@ fun SocLogo(
 @Composable
 fun PremiumHeader(
     modifier: Modifier = Modifier,
-    onMenuClick: () -> Unit = {},
+    showNotificationIcon: Boolean = true,
+    compact: Boolean = true,
     onNotificationClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val coordinator = remember(context) { ScaleSessionCoordinator(context) }
+    val result = ScaleSession.lastParseResult
+    val collaborators = result?.validCollaborators().orEmpty()
+    var showPicker by remember { mutableStateOf(false) }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -84,24 +97,35 @@ fun PremiumHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onMenuClick) {
-                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = SocOnBackground)
-            }
-            Spacer(Modifier.width(6.dp))
-            SocAppTitle(compact = true)
-        }
+        SocAppTitle(compact = compact)
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onNotificationClick) {
-                Icon(
-                    Icons.Outlined.Notifications,
-                    contentDescription = "Notificações",
-                    tint = SocOnBackground
-                )
+            if (showNotificationIcon) {
+                IconButton(onClick = onNotificationClick) {
+                    Icon(
+                        Icons.Outlined.Notifications,
+                        contentDescription = "Notificações",
+                        tint = SocOnBackground
+                    )
+                }
             }
-            SelectedCollaboratorBadge(collaborator = ScaleSession.selectedCollaborator)
+            SelectedCollaboratorBadge(
+                collaborator = ScaleSession.selectedCollaborator,
+                onClick = if (collaborators.isNotEmpty()) ({ showPicker = true }) else null
+            )
         }
+    }
+
+    if (showPicker) {
+        CollaboratorPickerDialog(
+            collaborators = collaborators,
+            selectedCollaborator = ScaleSession.selectedCollaborator,
+            onSelect = { collaborator ->
+                coordinator.selectCollaborator(collaborator)
+                showPicker = false
+            },
+            onDismiss = { showPicker = false }
+        )
     }
 }
 

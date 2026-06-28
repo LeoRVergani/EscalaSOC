@@ -226,24 +226,30 @@ private fun RealDayDetailCard(day: ShiftDay) {
 @Composable
 private fun RealLegend() {
     val items = listOf(
-        ShiftType.MADRUGADA to "Madrugada 01:00 - 07:00",
-        ShiftType.MANHA to "Manhã 07:00 - 13:00",
-        ShiftType.TARDE to "Tarde 13:00 - 19:00",
-        ShiftType.NOITE to "Noite 19:00 - 01:00",
-        ShiftType.FOLGA to "Folga",
-        ShiftType.FERIAS to "Férias",
-        ShiftType.BH to "BH",
-        ShiftType.AFASTAMENTO to "Afastamento"
+        ShiftType.MADRUGADA to ("Madrugada" to "01:00 - 07:00"),
+        ShiftType.MANHA to ("Manhã" to "07:00 - 13:00"),
+        ShiftType.TARDE to ("Tarde" to "13:00 - 19:00"),
+        ShiftType.NOITE to ("Noite" to "19:00 - 01:00"),
+        ShiftType.FOLGA to ("Folga" to null),
+        ShiftType.FERIAS to ("Férias" to null),
+        ShiftType.BH to ("BH" to null),
+        ShiftType.AFASTAMENTO to ("Afastamento" to null),
+        ShiftType.INCONSISTENCIA to ("Inconsistência" to null)
     )
     SocCard(borderColor = SocOutline.copy(alpha = 0.32f), containerColor = SocPrimary.copy(alpha = 0.06f)) {
         Text("Legenda", style = MaterialTheme.typography.titleSmall, color = SocOnSurface)
         items.chunked(2).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                rowItems.forEach { (type, label) ->
+                rowItems.forEach { (type, text) ->
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(9.dp).clip(CircleShape).background(shiftColor(type)))
                         Spacer(Modifier.size(6.dp))
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
+                        Column {
+                            Text(text.first, style = MaterialTheme.typography.labelSmall, color = SocOnSurface)
+                            text.second?.let { hours ->
+                                Text(hours, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
+                            }
+                        }
                     }
                 }
                 if (rowItems.size == 1) Spacer(Modifier.weight(1f))

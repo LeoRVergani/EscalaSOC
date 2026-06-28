@@ -26,19 +26,19 @@ val SocBlue = SocPrimary
 val SocBlueSoft = SocPrimaryContainer
 val SocGreen = Color(0xFF10B981)
 val SocOrange = Color(0xFFF59E0B)
-val SocYellow = Color(0xFFF59E0B)
+val SocYellow = Color(0xFFEAB308)
 val SocRed = Color(0xFFEF4444)
 val SocPurple = Color(0xFF8B5CF6)
-val SocCyan = Color(0xFF0EA5E9)
+val SocCyan = Color(0xFF06B6D4)
 val SocGray = Color(0xFF6B7280)
 
-val ShiftManha = SocPrimary
+val ShiftManha = Color(0xFF38BDF8)
 val ShiftManhaContainer = SocPrimaryContainer.copy(alpha = 0.3f)
 val ShiftOnManha = SocOnPrimaryContainer
 val ShiftTarde = SocOrange
 val ShiftTardeContainer = Color(0xFF451A03).copy(alpha = 0.3f)
 val ShiftOnTarde = Color(0xFFFEF3C7)
-val ShiftNoite = Color(0xFF2563EB)
+val ShiftNoite = Color(0xFF1D4ED8)
 val ShiftNoiteContainer = SocPrimaryContainer.copy(alpha = 0.3f)
 val ShiftOnNoite = SocOnPrimaryContainer
 val ShiftMadrugada = SocPurple
@@ -47,17 +47,17 @@ val ShiftOnMadrugada = Color(0xFFEDE9FE)
 val ShiftFolga = SocGreen
 val ShiftFolgaContainer = Color(0xFF064E3B).copy(alpha = 0.3f)
 val ShiftOnFolga = Color(0xFFD1FAE5)
-val ShiftFerias = SocCyan
+val ShiftFerias = Color(0xFF06B6D4)
 val ShiftFeriasContainer = Color(0xFF0C4A6E).copy(alpha = 0.3f)
 val ShiftOnFerias = Color(0xFFE0F2FE)
-val ShiftBh = SocOrange
+val ShiftBh = Color(0xFFEAB308)
 val ShiftBH = ShiftBh
 val ShiftBHContainer = ShiftTardeContainer
 val ShiftOnBH = ShiftOnTarde
 val ShiftAfastamento = SocGray
 val ShiftAfastamentoContainer = Color(0xFF1F2937).copy(alpha = 0.3f)
 val ShiftOnAfastamento = SocOnSurface
-val ShiftInconsistencia = SocPurple
+val ShiftInconsistencia = Color(0xFFEF4444)
 
 val AlertInfo = SocPrimary
 val AlertInfoContainer = SocPrimaryContainer.copy(alpha = 0.2f)

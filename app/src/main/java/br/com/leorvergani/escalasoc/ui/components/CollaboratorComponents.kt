@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,12 +30,16 @@ import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
+import br.com.leorvergani.escalasoc.ui.theme.SocOutline
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
+import br.com.leorvergani.escalasoc.ui.theme.SocSurface
+import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 
 @Composable
 fun SelectedCollaboratorBadge(
     collaborator: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val name = collaborator?.takeIf { it.isNotBlank() }
     Row(
@@ -39,10 +47,11 @@ fun SelectedCollaboratorBadge(
             .clip(RoundedCornerShape(999.dp))
             .background(SocPrimary.copy(alpha = 0.14f))
             .border(1.dp, SocPrimary.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AvatarCircle(initials = name.initials())
+        CollaboratorAvatar(initials = name.initials())
         if (name != null) {
             Spacer(Modifier.width(7.dp))
             Text(name, style = MaterialTheme.typography.labelMedium, color = SocPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -58,12 +67,12 @@ fun CollaboratorSelectorCard(
     modifier: Modifier = Modifier
 ) {
     SocCard(modifier = modifier, borderColor = SocPrimary.copy(alpha = 0.35f)) {
-        Text("Técnico/analista selecionado", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+        Text("Trocar técnico/analista", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AvatarCircle(initials = selectedCollaborator.initials(), modifier = Modifier.size(42.dp))
+            CollaboratorAvatar(initials = selectedCollaborator.initials(), modifier = Modifier.size(42.dp))
             Spacer(Modifier.width(10.dp))
-            Column {
-                Text(selectedCollaborator.orEmpty().ifBlank { "Nenhum técnico selecionado" }, style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(selectedCollaborator.orEmpty().ifBlank { "Nenhum técnico selecionado" }, style = MaterialTheme.typography.titleMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("A seleção vale para Hoje, Escala, Alertas, Importar e Perfil.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
             }
         }
@@ -84,6 +93,57 @@ fun CollaboratorSelectorCard(
 }
 
 @Composable
+fun CollaboratorPickerDialog(
+    collaborators: List<String>,
+    selectedCollaborator: String?,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SocSurface,
+        titleContentColor = SocOnSurface,
+        textContentColor = SocOnSurfaceVariant,
+        title = { Text("Selecionar técnico/analista", style = MaterialTheme.typography.titleLarge, color = SocOnSurface) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SocSurfaceElevated,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, SocPrimary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CollaboratorAvatar(initials = selectedCollaborator.initials(), modifier = Modifier.size(44.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Atual", style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
+                            Text(selectedCollaborator.orEmpty().ifBlank { "Nenhum selecionado" }, style = MaterialTheme.typography.titleMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                collaborators.chunked(2).forEach { rowItems ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { collaborator ->
+                            CollaboratorChip(
+                                text = collaborator,
+                                selected = collaborator == selectedCollaborator,
+                                onClick = { onSelect(collaborator) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Fechar", color = SocPrimary) }
+        }
+    )
+}
+
+@Composable
 fun CollaboratorChip(
     text: String,
     selected: Boolean,
@@ -93,11 +153,12 @@ fun CollaboratorChip(
     val color = if (selected) SocPrimary else SocOnSurfaceVariant
     Row(
         modifier = modifier
+            .height(38.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(color.copy(alpha = if (selected) 0.18f else 0.08f))
-            .border(1.dp, color.copy(alpha = 0.38f), RoundedCornerShape(999.dp))
+            .border(1.dp, if (selected) SocPrimary else SocOutline.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 8.dp),
+            .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -106,7 +167,7 @@ fun CollaboratorChip(
 }
 
 @Composable
-private fun AvatarCircle(initials: String, modifier: Modifier = Modifier.size(26.dp)) {
+fun CollaboratorAvatar(initials: String, modifier: Modifier = Modifier.size(26.dp)) {
     Box(modifier = modifier.clip(CircleShape).background(SocPrimary), contentAlignment = Alignment.Center) {
         Text(initials.ifBlank { "AS" }, color = SocOnPrimary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
@@ -115,5 +176,10 @@ private fun AvatarCircle(initials: String, modifier: Modifier = Modifier.size(26
 private fun String?.initials(): String {
     val clean = this?.trim().orEmpty()
     if (clean.isBlank()) return "AS"
-    return clean.take(2).uppercase()
+    val parts = clean.split('.', '_', '-', ' ').filter { it.isNotBlank() }
+    return if (parts.size >= 2) {
+        parts.take(2).joinToString("") { it.first().uppercaseChar().toString() }
+    } else {
+        clean.take(2).uppercase()
+    }
 }

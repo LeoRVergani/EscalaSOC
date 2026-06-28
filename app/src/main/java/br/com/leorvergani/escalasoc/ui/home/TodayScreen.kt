@@ -20,12 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,10 +42,12 @@ import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
+import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
-import br.com.leorvergani.escalasoc.ui.components.SelectedCollaboratorBadge
-import br.com.leorvergani.escalasoc.ui.components.SocAppTitle
 import br.com.leorvergani.escalasoc.ui.components.SocCard
+import br.com.leorvergani.escalasoc.ui.components.WeekSummaryCard
+import br.com.leorvergani.escalasoc.ui.components.demoWeekSummaryDays
+import br.com.leorvergani.escalasoc.ui.components.weekSummaryDaysFor
 import br.com.leorvergani.escalasoc.ui.components.SocShieldLogo
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
@@ -67,9 +67,10 @@ import java.util.Locale
 fun TodayScreen() {
     val parseResult = ScaleSession.lastParseResult
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 108.dp)) {
-        DashboardHeader()
+        PremiumHeader()
         if (parseResult == null || parseResult.days.isEmpty()) {
             NextTurnHeroCard(day = null, result = null, outOfPeriod = false)
+            WeekSummaryCard(days = demoWeekSummaryDays(), demo = true, outOfPeriod = false)
             DemoPeriodSummary()
         } else {
             RealDashboard(parseResult)
@@ -89,26 +90,11 @@ private fun RealDashboard(result: ScaleParseResult) {
     val nextRest = result.days.firstOrNull { !it.date.isBefore(referenceDate) && !it.type.isWorkShift }
     val consecutive = result.days.filter { !it.date.isAfter(referenceDate) }.takeLastWhile { it.type.isWorkShift }.size
 
+    val (weekDays, weekOutOfPeriod) = weekSummaryDaysFor(result, today)
     NextTurnHeroCard(day = nextShift ?: todayShift, result = result, outOfPeriod = !inPeriod)
+    WeekSummaryCard(days = weekDays, demo = false, outOfPeriod = weekOutOfPeriod)
     QuickEventsCard(todayShift = todayShift, nextShift = nextShift, nextRest = nextRest, consecutive = consecutive)
     RealPeriodSummary(result)
-}
-
-@Composable
-private fun DashboardHeader() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {}) {
-                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = SocOnBackground)
-            }
-            SocAppTitle(compact = true, uppercase = true)
-        }
-        SelectedCollaboratorBadge(collaborator = ScaleSession.selectedCollaborator)
-    }
 }
 
 @Composable
@@ -142,7 +128,7 @@ private fun NextTurnHeroCard(
 
                 if (day == null || result == null) {
                     Text("Importe uma escala para ver seu próximo turno", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("A análise local da planilha mantém os dados no cache interno do app.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.70f))
+                    Text("A análise local da planilha mantém os dados salvos no dispositivo.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.70f))
                     ImportVisualButton()
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -183,6 +169,7 @@ private fun NocHeroTexture() {
         }
     }
 }
+
 
 @Composable
 private fun QuickEventsCard(

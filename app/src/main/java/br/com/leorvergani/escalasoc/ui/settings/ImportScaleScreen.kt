@@ -52,6 +52,8 @@ import br.com.leorvergani.escalasoc.data.importer.ImportResult
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.parser.ScaleWorkbookParser
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
+import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
 import br.com.leorvergani.escalasoc.ui.components.ImportOptionCard
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
@@ -83,15 +85,16 @@ fun ImportScaleScreen() {
     val scope = rememberCoroutineScope()
     val repository = remember(context) { FileImportRepository(context.applicationContext) }
     val scaleParser = remember { ScaleWorkbookParser() }
+    val coordinator = remember(context) { ScaleSessionCoordinator(context) }
 
-    var localState by rememberSaveable { mutableStateOf(LocalImportState.Idle.name) }
-    var fileName by rememberSaveable { mutableStateOf("") }
-    var fileSize by rememberSaveable { mutableStateOf(0L) }
-    var cachePath by rememberSaveable { mutableStateOf("") }
+    var localState by rememberSaveable { mutableStateOf(if (ScaleSession.lastParseResult != null) LocalImportState.Success.name else LocalImportState.Idle.name) }
+    var fileName by rememberSaveable { mutableStateOf(ScaleSession.originalFileName.orEmpty()) }
+    var fileSize by rememberSaveable { mutableStateOf(ScaleSession.fileSizeBytes ?: 0L) }
+    var cachePath by rememberSaveable { mutableStateOf(ScaleSession.persistedFilePath ?: ScaleSession.cachePath.orEmpty()) }
     var errorMessage by rememberSaveable { mutableStateOf("") }
-    var selectedTechnician by rememberSaveable { mutableStateOf("") }
-    var fileExtension by rememberSaveable { mutableStateOf("") }
-    var parseResult by remember { mutableStateOf<ScaleParseResult?>(null) }
+    var selectedTechnician by rememberSaveable { mutableStateOf(ScaleSession.selectedCollaborator.orEmpty()) }
+    var fileExtension by rememberSaveable { mutableStateOf(ScaleSession.fileExtension.orEmpty()) }
+    var parseResult by remember { mutableStateOf<ScaleParseResult?>(ScaleSession.lastParseResult) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -116,14 +119,15 @@ fun ImportScaleScreen() {
                         extension = result.file.extension,
                         selectedCollaborator = null
                     )
-                    parseResult = parsed
                     selectedTechnician = parsed.selectedCollaborator.orEmpty()
-                    ScaleSession.updateParseResult(
+                    val saved = coordinator.saveImportedScale(
+                        sourceUri = uri,
                         result = parsed,
-                        cachePath = result.file.cachePath,
-                        fileSizeBytes = result.file.sizeBytes,
-                        fileExtension = result.file.extension
+                        originalFileName = result.file.fileName,
+                        extension = result.file.extension
                     )
+                    parseResult = ScaleSession.lastParseResult ?: parsed
+                    cachePath = saved.persistedFilePath
                 }
                 is ImportResult.Failure -> {
                     errorMessage = result.message
@@ -173,21 +177,14 @@ fun ImportScaleScreen() {
                 Spacer(Modifier.height(16.dp))
                 ScaleSummaryCard(result = result)
 
-                if (result.collaborators.isNotEmpty()) {
+                if (result.validCollaborators().isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     CollaboratorSelectorCard(
-                        collaborators = result.collaborators,
-                        selectedCollaborator = selectedTechnician,
+                        collaborators = result.validCollaborators(),
+                        selectedCollaborator = ScaleSession.selectedCollaborator ?: selectedTechnician,
                         onSelect = { collaborator ->
                             selectedTechnician = collaborator
-                            val reparsed = scaleParser.parse(
-                                file = File(cachePath),
-                                fileName = fileName,
-                                extension = fileExtension,
-                                selectedCollaborator = collaborator
-                            )
-                            parseResult = reparsed
-                            ScaleSession.updateParseResult(reparsed)
+                            parseResult = coordinator.selectCollaborator(collaborator) ?: parseResult
                         }
                     )
                 }
@@ -265,11 +262,11 @@ private fun LocalFileCard(
                             Text("Aguarde a validação inicial da planilha.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
                         }
                         LocalImportState.Success -> {
-                            SuccessStatusPill(text = "Escala analisada com sucesso", color = ShiftFolga)
+                            SuccessStatusPill(text = "Escala analisada e salva com sucesso", color = ShiftFolga)
                             Spacer(Modifier.height(8.dp))
                             Text(text = fileName, style = MaterialTheme.typography.bodyMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Tamanho: ${formatBytes(fileSizeBytes)}", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-                            Text("Status: arquivo processado e pronto para seleção do técnico.", style = MaterialTheme.typography.bodySmall, color = SocPrimary)
+                            Text("Status: Salva no dispositivo", style = MaterialTheme.typography.bodySmall, color = SocPrimary)
                         }
                         LocalImportState.Error -> {
                             Text(errorMessage.ifBlank { "Não foi possível copiar o arquivo." }, style = MaterialTheme.typography.titleSmall, color = AlertCritical)
@@ -288,7 +285,7 @@ private fun TechnicalDetailsCard(cachePath: String) {
     SocCard(containerColor = SocSurfaceElevated, borderColor = Color.Transparent) {
         Text("Detalhes técnicos", style = MaterialTheme.typography.labelLarge, color = SocOnSurface)
         Text(
-            text = "Cache interno: $cachePath",
+            text = "Arquivo persistente: $cachePath",
             style = MaterialTheme.typography.bodySmall,
             color = SocOnSurfaceVariant,
             maxLines = 2,
@@ -300,7 +297,7 @@ private fun TechnicalDetailsCard(cachePath: String) {
 @Composable
 private fun ScaleSummaryCard(result: ScaleParseResult) {
     SocCard(borderColor = if (result.errors.isEmpty()) ShiftFolga.copy(alpha = 0.40f) else AlertCritical.copy(alpha = 0.45f)) {
-        Text("Escala analisada", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+        Text("Escala analisada e salva", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
         Text(result.fileName, style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
 
         DiagnosticLine(label = "Aba Escalistas", ok = result.hasEscalistasSheet)
@@ -323,9 +320,12 @@ private fun ScaleSummaryCard(result: ScaleParseResult) {
         Text("Dias processados", style = MaterialTheme.typography.labelLarge, color = SocOnSurface)
         Text("${result.days.size} dias", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
 
-        if (result.collaborators.isNotEmpty()) {
+        Text("Status", style = MaterialTheme.typography.labelLarge, color = SocOnSurface)
+        Text("Salva no dispositivo", style = MaterialTheme.typography.bodySmall, color = ShiftFolga)
+
+        if (result.validCollaborators().isNotEmpty()) {
             Text("Colaboradores encontrados", style = MaterialTheme.typography.labelLarge, color = SocOnSurface)
-            Text(result.collaborators.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+            Text(result.validCollaborators().joinToString(", "), style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
         }
 
         (result.errors + result.warnings).takeIf { it.isNotEmpty() }?.let { messages ->

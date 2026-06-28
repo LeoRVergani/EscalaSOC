@@ -18,6 +18,9 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,8 +28,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import br.com.leorvergani.escalasoc.data.parser.ScaleWorkbookParser
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
+import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.domain.usecase.GenerateScaleAlertsUseCase
 import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
@@ -40,11 +44,15 @@ import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import br.com.leorvergani.escalasoc.ui.theme.SocTertiary
-import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsScreen() {
     val result = ScaleSession.lastParseResult
+    val context = LocalContext.current
+    val coordinator = remember(context) { ScaleSessionCoordinator(context) }
 
     ScreenContainer {
         PremiumHeader()
@@ -73,7 +81,7 @@ fun SettingsScreen() {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Perfil selecionado", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                         Text(result.selectedCollaborator.orEmpty(), color = SocOnSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("Escala real carregada", color = SocTertiary, style = MaterialTheme.typography.labelMedium)
+                        Text("Escala salva no dispositivo", color = SocTertiary, style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Text("Período: ${result.periodStart} a ${result.periodEnd}", color = SocOnSurfaceVariant)
@@ -81,21 +89,9 @@ fun SettingsScreen() {
             }
 
             CollaboratorSelectorCard(
-                collaborators = result.collaborators,
+                collaborators = result.validCollaborators(),
                 selectedCollaborator = result.selectedCollaborator,
-                onSelect = { collaborator ->
-                    val cachePath = ScaleSession.cachePath
-                    val extension = ScaleSession.fileExtension
-                    if (cachePath != null && extension != null) {
-                        val reparsed = ScaleWorkbookParser().parse(
-                            file = File(cachePath),
-                            fileName = result.fileName,
-                            extension = extension,
-                            selectedCollaborator = collaborator
-                        )
-                        ScaleSession.updateParseResult(reparsed)
-                    }
-                }
+                onSelect = { collaborator -> coordinator.selectCollaborator(collaborator) }
             )
 
             SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
@@ -108,15 +104,16 @@ fun SettingsScreen() {
                 Text("Alertas críticos: $criticalAlerts", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
 
-            SettingsCard(
-                title = "Arquivo",
-                items = listOf(
-                    "Nome: ${result.fileName}",
-                    "Tamanho: ${formatBytes(ScaleSession.fileSizeBytes ?: 0L)}",
-                    "Extensão: .${ScaleSession.fileExtension.orEmpty()}",
-                    "Cache: ${ScaleSession.cachePath.orEmpty()}"
-                )
-            )
+            SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
+                Text("Armazenamento local", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+                Text("Arquivo salvo: ${ScaleSession.originalFileName ?: result.fileName}", color = SocOnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Tamanho: ${formatBytes(ScaleSession.fileSizeBytes ?: 0L)}", color = SocOnSurfaceVariant)
+                Text("Importado em: ${formatTimestamp(ScaleSession.lastImportTimestamp)}", color = SocOnSurfaceVariant)
+                Text("Status: Escala salva no dispositivo", color = SocTertiary, style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = { coordinator.clearLocalScale() }) {
+                    Text("Remover escala local", color = SocPrimary)
+                }
+            }
         }
 
         SettingsCard(
@@ -126,7 +123,7 @@ fun SettingsScreen() {
         )
         SettingsCard(
             title = "Segurança",
-            items = listOf("Sem senha SOC no app", "Login Microsoft futuro via MSAL", "Leitura segura do arquivo no cache interno"),
+            items = listOf("Sem senha SOC no app", "Login Microsoft futuro", "Leitura segura do arquivo no armazenamento interno"),
             icon = Icons.Default.Security
         )
         SettingsCard(
@@ -156,4 +153,10 @@ private fun String?.initials(): String {
 private fun formatBytes(bytes: Long): String {
     val megabytes = bytes / (1024.0 * 1024.0)
     return "%.2f MB".format(megabytes)
+}
+
+private fun formatTimestamp(timestamp: Long?): String {
+    if (timestamp == null || timestamp <= 0L) return "Não informado"
+    val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+    return Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).format(formatter)
 }

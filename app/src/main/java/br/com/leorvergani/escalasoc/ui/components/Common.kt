@@ -113,8 +113,8 @@ fun shiftColor(type: ShiftType): Color = when (type) {
     ShiftType.FOLGA -> ShiftFolga
     ShiftType.FERIAS -> ShiftFerias
     ShiftType.BH -> ShiftBh
-    ShiftType.ANIVERSARIO -> ShiftFerias
-    ShiftType.HORA_EXTRA -> ShiftTarde
+    ShiftType.ANIVERSARIO -> Color(0xFFEC4899)
+    ShiftType.HORA_EXTRA -> Color(0xFF22C55E)
     ShiftType.AFASTAMENTO -> ShiftAfastamento
     ShiftType.INCONSISTENCIA -> ShiftInconsistencia
     ShiftType.INDEFINIDO -> SocMuted
