@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -221,32 +223,39 @@ private fun RealDayDetailCard(day: ShiftDay) {
 @Composable
 private fun RealLegend() {
     val items = listOf(
-        ShiftLegendSpec(ShiftType.MADRUGADA, "Madrugada", "01:00 - 07:00"),
-        ShiftLegendSpec(ShiftType.MANHA, "Manhã", "07:00 - 13:00"),
-        ShiftLegendSpec(ShiftType.TARDE, "Tarde", "13:00 - 19:00"),
-        ShiftLegendSpec(ShiftType.NOITE, "Noite", "19:00 - 01:00"),
+        ShiftLegendSpec(ShiftType.MADRUGADA, "Madrugada"),
+        ShiftLegendSpec(ShiftType.MANHA, "Manhã"),
+        ShiftLegendSpec(ShiftType.TARDE, "Tarde"),
+        ShiftLegendSpec(ShiftType.NOITE, "Noite"),
         ShiftLegendSpec(ShiftType.FOLGA, "Folga"),
         ShiftLegendSpec(ShiftType.FERIAS, "Férias"),
         ShiftLegendSpec(ShiftType.BH, "BH"),
-        ShiftLegendSpec(ShiftType.AFASTAMENTO, "Afastamento"),
-        ShiftLegendSpec(ShiftType.INCONSISTENCIA, "Inconsistência")
+        ShiftLegendSpec(ShiftType.AFASTAMENTO, "Afast."),
+        ShiftLegendSpec(ShiftType.INCONSISTENCIA, "Incons.")
     )
     ShiftLegendCard(items = items)
 }
 
 @Composable
 private fun ShiftLegendCard(items: List<ShiftLegendSpec>) {
-    SocCard(borderColor = SocOutline.copy(alpha = 0.32f), containerColor = SocPrimary.copy(alpha = 0.06f)) {
-        Text("Legenda", style = MaterialTheme.typography.titleSmall, color = SocOnSurface)
+    SocCard(borderColor = SocOutline.copy(alpha = 0.28f), containerColor = SocPrimary.copy(alpha = 0.05f)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Legenda", style = MaterialTheme.typography.titleSmall, color = SocOnSurface, fontWeight = FontWeight.Bold)
+            Text("Toque no dia para ver horários", style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
+        }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth < 360.dp) 1 else 2
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items.chunked(columns).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        rowItems.forEach { item ->
-                            ShiftLegendItem(item = item, modifier = Modifier.weight(1f))
+            if (maxWidth < 360.dp) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    items(items) { item -> ShiftLegendItem(item = item, modifier = Modifier.width(104.dp)) }
+                }
+            } else {
+                val columns = if (maxWidth > 460.dp) 3 else 2
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items.chunked(columns).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowItems.forEach { item -> ShiftLegendItem(item = item, modifier = Modifier.weight(1f)) }
+                            repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -258,24 +267,19 @@ private fun ShiftLegendCard(items: List<ShiftLegendSpec>) {
 private fun ShiftLegendItem(item: ShiftLegendSpec, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(SocPrimary.copy(alpha = 0.055f))
-            .border(1.dp, SocOutline.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .clip(RoundedCornerShape(999.dp))
+            .background(shiftColor(item.type).copy(alpha = 0.12f))
+            .border(1.dp, shiftColor(item.type).copy(alpha = 0.24f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 9.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Box(Modifier.size(9.dp).clip(CircleShape).background(shiftColor(item.type)))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(item.label, style = MaterialTheme.typography.labelMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            item.hours?.let { hours ->
-                Text(hours, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        Box(Modifier.size(8.dp).clip(CircleShape).background(shiftColor(item.type)))
+        Text(item.label, style = MaterialTheme.typography.labelSmall, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-private data class ShiftLegendSpec(val type: ShiftType, val label: String, val hours: String? = null)
+private data class ShiftLegendSpec(val type: ShiftType, val label: String)
 
 
 private fun ScaleParseResult.periodTitle(): String {

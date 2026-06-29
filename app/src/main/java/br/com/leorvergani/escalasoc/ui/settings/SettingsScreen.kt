@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
+import br.com.leorvergani.escalasoc.data.notifications.offsetLabel
+import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
 import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
 import br.com.leorvergani.escalasoc.data.notifications.NotificationSettings
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
@@ -59,6 +61,7 @@ import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import br.com.leorvergani.escalasoc.ui.theme.SocTertiary
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -70,6 +73,8 @@ fun SettingsScreen() {
     val notificationPreferences = remember(context) { NotificationPreferences(context.applicationContext) }
     val notificationScheduler = remember(context) { NotificationScheduler(context.applicationContext) }
     var notificationSettings by remember { mutableStateOf(notificationPreferences.load()) }
+    val nextShift = result?.days?.sortedBy { it.date }?.firstOrNull { !it.date.isBefore(LocalDate.now()) && it.type.isWorkShift }
+        ?: result?.days?.sortedBy { it.date }?.firstOrNull { it.type.isWorkShift }
 
     fun updateNotificationSettings(settings: NotificationSettings) {
         notificationSettings = settings
@@ -123,16 +128,6 @@ fun SettingsScreen() {
                 Text("Alertas críticos: $criticalAlerts", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
 
-            SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
-                Text("Armazenamento local", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-                Text("Arquivo salvo: ${ScaleSession.originalFileName ?: result.fileName}", color = SocOnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Tamanho: ${formatBytes(ScaleSession.fileSizeBytes ?: 0L)}", color = SocOnSurfaceVariant)
-                Text("Importado em: ${formatTimestamp(ScaleSession.lastImportTimestamp)}", color = SocOnSurfaceVariant)
-                Text("Status: Escala salva no dispositivo", color = SocTertiary, style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = { coordinator.clearLocalScale() }) {
-                    Text("Remover escala local", color = SocPrimary)
-                }
-            }
         }
 
         NotificationSettingsCard(
@@ -144,8 +139,12 @@ fun SettingsScreen() {
         PauseSettingsCard(
             settings = notificationSettings,
             selectedCollaborator = ScaleSession.selectedCollaborator,
+            nextShift = nextShift,
             onSettingsChange = { updateNotificationSettings(it) }
         )
+        result?.let { currentResult ->
+            LocalStorageCard(result = currentResult, onClear = { coordinator.clearLocalScale() })
+        }
         SettingsCard(
             title = "Segurança",
             items = listOf("Sem senha SOC no app", "Login Microsoft futuro", "Leitura segura do arquivo no armazenamento interno"),
@@ -203,18 +202,77 @@ private fun NotificationSettingsCard(
 private fun PauseSettingsCard(
     settings: NotificationSettings,
     selectedCollaborator: String?,
+    nextShift: br.com.leorvergani.escalasoc.domain.model.ShiftDay?,
     onSettingsChange: (NotificationSettings) -> Unit
 ) {
     val pause = settings.pauseReminder
+    val scheduled = nextShift?.let { pause.scheduleFor(it) }
     SocCard(borderColor = SocTertiary.copy(alpha = 0.30f), containerColor = SocSurfaceElevated.copy(alpha = 0.86f)) {
         Text("Pausas", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-        NotificationToggle("Pausa 1 habilitada", pause.enabled) {
+        NotificationToggle("${pause.label} habilitada", pause.enabled) {
             onSettingsChange(settings.copy(pauseReminder = pause.copy(enabled = it)))
         }
-        Text("Pausa configurada: ${pause.startTime} - ${pause.endLabel()}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        Text("Duração: ${pause.durationMinutes} minutos", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(pause.offsetLabel(), color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(60 to "1h", 90 to "1h30", 120 to "2h").forEach { (minutes, label) ->
+                PresetChip(label = label, selected = pause.offsetMinutesAfterShiftStart == minutes) {
+                    onSettingsChange(settings.copy(pauseReminder = pause.copy(offsetMinutesAfterShiftStart = minutes)))
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Ajuste do offset", color = SocOnSurface, style = MaterialTheme.typography.bodyMedium)
+                Text("Passos de 15 minutos", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = { onSettingsChange(settings.copy(pauseReminder = pause.copy(offsetMinutesAfterShiftStart = (pause.offsetMinutesAfterShiftStart - 15).coerceAtLeast(0)))) }) {
+                Icon(Icons.Default.Remove, contentDescription = "Reduzir pausa", tint = SocPrimary)
+            }
+            IconButton(onClick = { onSettingsChange(settings.copy(pauseReminder = pause.copy(offsetMinutesAfterShiftStart = (pause.offsetMinutesAfterShiftStart + 15).coerceAtMost(360)))) }) {
+                Icon(Icons.Default.Add, contentDescription = "Aumentar pausa", tint = SocPrimary)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Duração: ${pause.durationMinutes} minutos", color = SocOnSurface, style = MaterialTheme.typography.bodyMedium)
+                Text("Passos de 5 minutos", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = { onSettingsChange(settings.copy(pauseReminder = pause.copy(durationMinutes = (pause.durationMinutes - 5).coerceAtLeast(5)))) }) {
+                Icon(Icons.Default.Remove, contentDescription = "Reduzir duração", tint = SocPrimary)
+            }
+            IconButton(onClick = { onSettingsChange(settings.copy(pauseReminder = pause.copy(durationMinutes = (pause.durationMinutes + 5).coerceAtMost(60)))) }) {
+                Icon(Icons.Default.Add, contentDescription = "Aumentar duração", tint = SocPrimary)
+            }
+        }
+        Text(
+            text = scheduled?.let { "Exemplo no próximo turno: ${it.start.format(TimeFormatter)} - ${it.end.format(TimeFormatter)}" } ?: "Exemplo no próximo turno: indisponível",
+            color = SocTertiary,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold
+        )
         Text("Técnico: ${selectedCollaborator.orEmpty().ifBlank { "perfil selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("As pausas são aplicadas ao perfil selecionado.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("As pausas são calculadas com base no horário de entrada do técnico selecionado.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun PresetChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(label, color = if (selected) SocTertiary else SocPrimary, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun LocalStorageCard(result: br.com.leorvergani.escalasoc.data.parser.ScaleParseResult, onClear: () -> Unit) {
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
+        Text("Armazenamento local", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        Text("Arquivo salvo: ${ScaleSession.originalFileName ?: result.fileName}", color = SocOnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Tamanho: ${formatBytes(ScaleSession.fileSizeBytes ?: 0L)}", color = SocOnSurfaceVariant)
+        Text("Importado em: ${formatTimestamp(ScaleSession.lastImportTimestamp)}", color = SocOnSurfaceVariant)
+        Text("Status: Escala salva no dispositivo", color = SocTertiary, style = MaterialTheme.typography.labelMedium)
+        TextButton(onClick = onClear) {
+            Text("Remover escala local", color = SocPrimary)
+        }
     }
 }
 
@@ -261,11 +319,7 @@ private fun ProfileMetric(label: String, value: String, modifier: Modifier = Mod
     }
 }
 
-private fun br.com.leorvergani.escalasoc.data.notifications.PauseReminder.endLabel(): String {
-    return runCatching {
-        java.time.LocalTime.parse(startTime).plusMinutes(durationMinutes.toLong()).toString()
-    }.getOrDefault(startTime)
-}
+private val TimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun String?.initials(): String {
     val clean = this?.trim().orEmpty()

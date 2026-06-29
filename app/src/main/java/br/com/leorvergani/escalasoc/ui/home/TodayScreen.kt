@@ -31,7 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -42,13 +44,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
+import br.com.leorvergani.escalasoc.data.notifications.offsetLabel
+import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
+import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
+import br.com.leorvergani.escalasoc.ui.components.WeatherMiniCard
 import br.com.leorvergani.escalasoc.ui.components.WeekSummaryCard
 import br.com.leorvergani.escalasoc.ui.components.demoWeekSummaryDays
 import br.com.leorvergani.escalasoc.ui.components.weekSummaryDaysFor
@@ -85,6 +92,10 @@ fun TodayScreen() {
 
 @Composable
 private fun RealDashboard(result: ScaleParseResult) {
+    val context = LocalContext.current
+    val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
+    val notificationPreferences = remember(context) { NotificationPreferences(context.applicationContext) }
+    val pauseReminder = notificationPreferences.load().pauseReminder
     val today = LocalDate.now()
     val inPeriod = result.periodStart != null && result.periodEnd != null && !today.isBefore(result.periodStart) && !today.isAfter(result.periodEnd)
     val referenceDate = if (inPeriod) today else result.periodStart ?: today
@@ -96,8 +107,11 @@ private fun RealDashboard(result: ScaleParseResult) {
 
     val (weekDays, weekOutOfPeriod) = weekSummaryDaysFor(result, today)
     NextTurnHeroCard(day = nextShift ?: todayShift, result = result, outOfPeriod = !inPeriod)
+    (nextShift ?: todayShift)?.let { day -> WeatherMiniCard(date = day.date, repository = weatherRepository) }
     WeekSummaryCard(days = weekDays, demo = false, outOfPeriod = weekOutOfPeriod)
     QuickEventsCard(todayShift = todayShift, nextShift = nextShift, nextRest = nextRest, consecutive = consecutive)
+    NextPauseCard(nextShift = nextShift, pauseReminder = pauseReminder)
+    ObservationsCard(day = todayShift ?: nextShift)
     RealPeriodSummary(result)
 }
 
@@ -207,6 +221,34 @@ private fun EventLine(label: String, day: ShiftDay?) {
     }
 }
 
+
+@Composable
+private fun NextPauseCard(nextShift: ShiftDay?, pauseReminder: br.com.leorvergani.escalasoc.data.notifications.PauseReminder) {
+    SocCard(borderColor = SocTertiary.copy(alpha = 0.30f), containerColor = SocSurface.copy(alpha = 0.82f)) {
+        Text("Pausas do próximo turno", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+        val pause = nextShift?.let { pauseReminder.scheduleFor(it) }
+        if (pause == null) {
+            Text("Nenhuma pausa programada", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+        } else {
+            Text("${pause.reminder.label}: ${pause.reminder.offsetLabel()}", style = MaterialTheme.typography.bodyMedium, color = SocOnSurface)
+            Text(
+                "Próxima pausa: ${pause.start.format(TimeFormatter)} - ${pause.end.format(TimeFormatter)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = SocTertiary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun ObservationsCard(day: ShiftDay?) {
+    val note = day?.notes?.takeIf { it.isNotBlank() } ?: return
+    SocCard(borderColor = SocOutline.copy(alpha = 0.30f), containerColor = SocSurface.copy(alpha = 0.82f)) {
+        Text("Observações", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+        Text("Equipe: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+    }
+}
 
 @Composable
 private fun RealPeriodSummary(result: ScaleParseResult) {
@@ -345,6 +387,8 @@ private fun DemoBadge() {
         Text("demo", style = MaterialTheme.typography.labelSmall, color = SocPrimary, fontWeight = FontWeight.Bold)
     }
 }
+
+private val TimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
 private fun ScaleParseResult.periodLabel(): String {
     val start = periodStart ?: return "Escala processada"

@@ -89,12 +89,18 @@ class NotificationScheduler(context: Context) {
             )
         }
         if (day.type.isWorkShift && settings.notifyPauses && settings.pauseReminder.enabled) {
-            runCatching { LocalTime.parse(settings.pauseReminder.startTime) }.getOrNull()?.let { pauseTime ->
+            settings.pauseReminder.scheduleFor(day)?.let { pause ->
                 schedule(
                     requestCode = requestCode(day, 5),
-                    triggerAt = LocalDateTime.of(day.date, pauseTime),
+                    triggerAt = pause.start,
                     title = "Hora da pausa",
-                    message = "Pausa de ${settings.pauseReminder.durationMinutes} minutos configurada."
+                    message = "${pause.reminder.label}: pausa de ${pause.reminder.durationMinutes} minutos configurada."
+                )
+                schedule(
+                    requestCode = requestCode(day, 6),
+                    triggerAt = pause.end,
+                    title = "Fim da pausa",
+                    message = "Retorne ao turno ${day.type.label}."
                 )
             }
         }

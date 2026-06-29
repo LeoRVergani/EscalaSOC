@@ -14,9 +14,11 @@ class NotificationPreferences(context: Context) {
             notifyPauses = prefs.getBoolean(KEY_PAUSES, false),
             minutesBeforeShift = prefs.getInt(KEY_MINUTES_BEFORE, 30).coerceIn(0, 180),
             pauseReminder = PauseReminder(
-                startTime = prefs.getString(KEY_PAUSE_START, "15:00") ?: "15:00",
-                durationMinutes = prefs.getInt(KEY_PAUSE_DURATION, 15),
-                enabled = prefs.getBoolean(KEY_PAUSE_ENABLED, true)
+                id = 1,
+                enabled = prefs.getBoolean(KEY_PAUSE_ENABLED, true),
+                label = prefs.getString(KEY_PAUSE_LABEL, "Pausa 1") ?: "Pausa 1",
+                offsetMinutesAfterShiftStart = prefs.getInt(KEY_PAUSE_OFFSET, 60).coerceIn(0, 360),
+                durationMinutes = prefs.getInt(KEY_PAUSE_DURATION, 15).coerceIn(5, 60)
             )
         )
     }
@@ -29,9 +31,10 @@ class NotificationPreferences(context: Context) {
             .putBoolean(KEY_SHIFT_END, settings.notifyShiftEnd)
             .putBoolean(KEY_PAUSES, settings.notifyPauses)
             .putInt(KEY_MINUTES_BEFORE, settings.minutesBeforeShift.coerceIn(0, 180))
-            .putString(KEY_PAUSE_START, settings.pauseReminder.startTime)
-            .putInt(KEY_PAUSE_DURATION, settings.pauseReminder.durationMinutes)
             .putBoolean(KEY_PAUSE_ENABLED, settings.pauseReminder.enabled)
+            .putString(KEY_PAUSE_LABEL, settings.pauseReminder.label)
+            .putInt(KEY_PAUSE_OFFSET, settings.pauseReminder.offsetMinutesAfterShiftStart.coerceIn(0, 360))
+            .putInt(KEY_PAUSE_DURATION, settings.pauseReminder.durationMinutes.coerceIn(5, 60))
             .apply()
     }
 
@@ -42,8 +45,9 @@ class NotificationPreferences(context: Context) {
         private const val KEY_SHIFT_END = "shift_end"
         private const val KEY_PAUSES = "pauses"
         private const val KEY_MINUTES_BEFORE = "minutes_before"
-        private const val KEY_PAUSE_START = "pause_start"
-        private const val KEY_PAUSE_DURATION = "pause_duration"
         private const val KEY_PAUSE_ENABLED = "pause_enabled"
+        private const val KEY_PAUSE_LABEL = "pause_label"
+        private const val KEY_PAUSE_OFFSET = "pause_offset"
+        private const val KEY_PAUSE_DURATION = "pause_duration"
     }
 }
