@@ -2,6 +2,7 @@ package br.com.leorvergani.escalasoc.data.session
 
 import android.content.Context
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
+import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
 import br.com.leorvergani.escalasoc.data.parser.ScaleWorkbookParser
 import br.com.leorvergani.escalasoc.data.storage.SavedScaleMetadata
 import br.com.leorvergani.escalasoc.data.storage.ScaleLocalStorage
@@ -13,6 +14,7 @@ class ScaleSessionCoordinator(context: Context) {
     private val parser = ScaleWorkbookParser()
     private val preferences = ScalePreferences(appContext)
     private val localStorage = ScaleLocalStorage(appContext)
+    private val notificationScheduler = NotificationScheduler(appContext)
 
     fun loadPersistedScale(): ScaleParseResult? {
         val metadata = preferences.load() ?: return null
@@ -32,6 +34,7 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
+        notificationScheduler.reschedule(parsed)
         return parsed
     }
 
@@ -59,6 +62,7 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
+        notificationScheduler.reschedule(result)
         return metadata
     }
 
@@ -75,12 +79,14 @@ class ScaleSessionCoordinator(context: Context) {
         )
         ScaleSession.updateParseResult(parsed)
         preferences.saveSelectedCollaborator(parsed.selectedCollaborator)
+        notificationScheduler.reschedule(parsed)
         return parsed
     }
 
     fun clearLocalScale() {
         localStorage.removeLocalScale()
         preferences.clear()
+        notificationScheduler.cancelAll()
         ScaleSession.clear()
     }
 

@@ -23,7 +23,7 @@ import br.com.leorvergani.escalasoc.ui.theme.SocText
 
 @Composable
 fun ScreenContainer(
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
+    contentPadding: PaddingValues = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     SocPremiumBackground {

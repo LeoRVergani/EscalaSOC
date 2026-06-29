@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
@@ -189,16 +193,20 @@ private fun QuickEventsCard(
 
 @Composable
 private fun EventLine(label: String, day: ShiftDay?) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant, modifier = Modifier.weight(0.42f))
         Text(
             text = day?.let { "${it.date.format(DateTimeFormatter.ofPattern("dd/MM"))} • ${it.label}" } ?: "Não encontrado",
             style = MaterialTheme.typography.bodyMedium,
             color = day?.let { shiftColor(it.type) } ?: SocOnSurfaceVariant,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.58f)
         )
     }
 }
+
 
 @Composable
 private fun RealPeriodSummary(result: ScaleParseResult) {
@@ -223,13 +231,35 @@ private fun PeriodSummary(title: String, subtitle: String, demo: Boolean, worked
             }
             if (demo) DemoBadge()
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            SummaryMetric("Trabalho", "${worked}d", Icons.Default.Work, SocPrimary, Modifier.weight(1f))
-            SummaryMetric("Folga", "${rest}d", Icons.Default.BeachAccess, SocTertiary, Modifier.weight(1f))
-            SummaryMetric("Horas", "${hours}h", Icons.Default.Schedule, Color(0xFFF59E0B), Modifier.weight(1f))
+        SummaryMetricsRow(worked = worked, rest = rest, hours = hours)
+    }
+}
+
+@Composable
+private fun SummaryMetricsRow(worked: Int, rest: Int, hours: Int) {
+    val metrics = listOf(
+        SummaryMetricSpec("Trabalho", "${worked}d", Icons.Default.Work, SocPrimary),
+        SummaryMetricSpec("Folga", "${rest}d", Icons.Default.BeachAccess, SocTertiary),
+        SummaryMetricSpec("Horas", "${hours}h", Icons.Default.Schedule, Color(0xFFF59E0B))
+    )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth < 330.dp) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(metrics) { item ->
+                    SummaryMetric(item.label, item.value, item.icon, item.color, Modifier.width(112.dp))
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                metrics.forEach { item ->
+                    SummaryMetric(item.label, item.value, item.icon, item.color, Modifier.weight(1f))
+                }
+            }
         }
     }
 }
+
+private data class SummaryMetricSpec(val label: String, val value: String, val icon: ImageVector, val color: Color)
 
 @Composable
 private fun SummaryMetric(label: String, value: String, icon: ImageVector, color: Color, modifier: Modifier = Modifier) {

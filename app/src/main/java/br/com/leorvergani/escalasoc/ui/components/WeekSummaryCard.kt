@@ -4,14 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,27 +65,49 @@ fun WeekSummaryCard(
         }
         if (outOfPeriod) {
             Text(
-                "Data atual fora do período da escala. Exibindo semana inicial.",
+                "Data atual fora do período. Exibindo semana inicial.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFFDE68A)
             )
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(days) { day -> WeekDayPill(day = day) }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val availableWidth = maxWidth
+            if (availableWidth >= 390.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    days.forEach { day ->
+                        WeekDayPill(day = day, modifier = Modifier.weight(1f), compact = availableWidth < 430.dp)
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(end = 16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(days) { day -> WeekDayPill(day = day, modifier = Modifier.width(56.dp), compact = false) }
+                    }
+                    Text("Arraste para ver os 7 dias", style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant.copy(alpha = 0.72f))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun WeekDayPill(day: ShiftDay) {
+private fun WeekDayPill(
+    day: ShiftDay,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
     val color = shiftColor(day.type)
+    val badgeSize = if (compact) 22.dp else 24.dp
     Column(
-        modifier = Modifier
-            .width(48.dp)
+        modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(color.copy(alpha = 0.14f))
             .border(1.dp, color.copy(alpha = 0.34f), RoundedCornerShape(14.dp))
-            .padding(vertical = 9.dp, horizontal = 4.dp),
+            .padding(vertical = if (compact) 8.dp else 9.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -94,7 +119,7 @@ private fun WeekDayPill(day: ShiftDay) {
             textAlign = TextAlign.Center
         )
         Text(day.date.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
-        Box(modifier = Modifier.size(24.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(badgeSize).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
             Text(day.type.code, style = MaterialTheme.typography.labelSmall, color = SocOnPrimary, fontWeight = FontWeight.Black, maxLines = 1)
         }
     }
@@ -116,18 +141,21 @@ private fun DemoBadgeSmall() {
 fun weekSummaryDaysFor(result: ScaleParseResult, today: LocalDate = LocalDate.now()): Pair<List<ShiftDay>, Boolean> {
     val days = result.days.sortedBy { it.date }
     if (days.isEmpty()) return emptyList<ShiftDay>() to false
-    if (days.size <= 7) return days to (today.isBefore(days.first().date) || today.isAfter(days.last().date))
 
     val inPeriod = !today.isBefore(days.first().date) && !today.isAfter(days.last().date)
-    val referenceIndex = if (inPeriod) {
-        days.indexOfFirst { it.date == today }.takeIf { it >= 0 } ?: days.indexOfFirst { !it.date.isBefore(today) }.coerceAtLeast(0)
-    } else {
-        days.indexOfFirst { it.type.isWorkShift }.takeIf { it >= 0 } ?: 0
+    val referenceDate = if (inPeriod) today else days.first().date
+    val startDate = if (inPeriod) referenceDate.minusDays(1) else days.first().date
+    val byDate = days.associateBy { it.date }
+    val summaryDays = List(7) { index ->
+        val date = startDate.plusDays(index.toLong())
+        byDate[date] ?: ShiftDay(
+            date = date,
+            type = ShiftType.INDEFINIDO,
+            status = "Sem escala",
+            label = "Sem escala"
+        )
     }
-    val desiredStart = if (inPeriod) referenceIndex - 1 else referenceIndex
-    val maxStart = days.size - 7
-    val startIndex = desiredStart.coerceIn(0, maxStart)
-    return days.subList(startIndex, startIndex + 7) to !inPeriod
+    return summaryDays to !inPeriod
 }
 
 fun demoWeekSummaryDays(today: LocalDate = LocalDate.now()): List<ShiftDay> {

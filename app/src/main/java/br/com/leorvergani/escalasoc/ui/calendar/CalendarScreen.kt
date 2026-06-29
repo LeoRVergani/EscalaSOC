@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,12 +14,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,22 +26,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
+import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import br.com.leorvergani.escalasoc.ui.components.CalendarMonthView
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScheduleDetailCard
+import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
-import br.com.leorvergani.escalasoc.ui.components.SocPremiumBackground
+import br.com.leorvergani.escalasoc.ui.components.WeatherMiniCard
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
@@ -59,27 +64,12 @@ private val weekHeaders = listOf("DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB
 fun CalendarScreen() {
     val parseResult = ScaleSession.lastParseResult
 
-    SocPremiumBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            PremiumHeader()
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Spacer(Modifier.height(16.dp))
-                if (parseResult == null || parseResult.days.isEmpty()) {
-                    DemoCalendarContent()
-                } else {
-                    RealCalendarContent(parseResult)
-                }
-                Spacer(Modifier.height(100.dp))
-            }
+    ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
+        PremiumHeader()
+        if (parseResult == null || parseResult.days.isEmpty()) {
+            DemoCalendarContent()
+        } else {
+            RealCalendarContent(parseResult)
         }
     }
 }
@@ -93,6 +83,8 @@ private fun RealCalendarContent(result: ScaleParseResult) {
             text = result.periodTitle(),
             style = MaterialTheme.typography.headlineSmall,
             color = SocOnBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         RealBadge(result.selectedCollaborator.orEmpty())
@@ -190,6 +182,8 @@ private fun PeriodDayCell(day: ShiftDay, selected: Boolean, modifier: Modifier =
 @Composable
 private fun RealDayDetailCard(day: ShiftDay) {
     val color = shiftColor(day.type)
+    val context = LocalContext.current
+    val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
     SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = SocPrimary.copy(alpha = 0.08f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
@@ -220,43 +214,69 @@ private fun RealDayDetailCard(day: ShiftDay) {
             }
             Text("$label: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
         }
+        WeatherMiniCard(date = day.date, repository = weatherRepository)
     }
 }
 
 @Composable
 private fun RealLegend() {
     val items = listOf(
-        ShiftType.MADRUGADA to ("Madrugada" to "01:00 - 07:00"),
-        ShiftType.MANHA to ("Manhã" to "07:00 - 13:00"),
-        ShiftType.TARDE to ("Tarde" to "13:00 - 19:00"),
-        ShiftType.NOITE to ("Noite" to "19:00 - 01:00"),
-        ShiftType.FOLGA to ("Folga" to null),
-        ShiftType.FERIAS to ("Férias" to null),
-        ShiftType.BH to ("BH" to null),
-        ShiftType.AFASTAMENTO to ("Afastamento" to null),
-        ShiftType.INCONSISTENCIA to ("Inconsistência" to null)
+        ShiftLegendSpec(ShiftType.MADRUGADA, "Madrugada", "01:00 - 07:00"),
+        ShiftLegendSpec(ShiftType.MANHA, "Manhã", "07:00 - 13:00"),
+        ShiftLegendSpec(ShiftType.TARDE, "Tarde", "13:00 - 19:00"),
+        ShiftLegendSpec(ShiftType.NOITE, "Noite", "19:00 - 01:00"),
+        ShiftLegendSpec(ShiftType.FOLGA, "Folga"),
+        ShiftLegendSpec(ShiftType.FERIAS, "Férias"),
+        ShiftLegendSpec(ShiftType.BH, "BH"),
+        ShiftLegendSpec(ShiftType.AFASTAMENTO, "Afastamento"),
+        ShiftLegendSpec(ShiftType.INCONSISTENCIA, "Inconsistência")
     )
+    ShiftLegendCard(items = items)
+}
+
+@Composable
+private fun ShiftLegendCard(items: List<ShiftLegendSpec>) {
     SocCard(borderColor = SocOutline.copy(alpha = 0.32f), containerColor = SocPrimary.copy(alpha = 0.06f)) {
         Text("Legenda", style = MaterialTheme.typography.titleSmall, color = SocOnSurface)
-        items.chunked(2).forEach { rowItems ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                rowItems.forEach { (type, text) ->
-                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(shiftColor(type)))
-                        Spacer(Modifier.size(6.dp))
-                        Column {
-                            Text(text.first, style = MaterialTheme.typography.labelSmall, color = SocOnSurface)
-                            text.second?.let { hours ->
-                                Text(hours, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
-                            }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 360.dp) 1 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.chunked(columns).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowItems.forEach { item ->
+                            ShiftLegendItem(item = item, modifier = Modifier.weight(1f))
                         }
+                        repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
+
+@Composable
+private fun ShiftLegendItem(item: ShiftLegendSpec, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(SocPrimary.copy(alpha = 0.055f))
+            .border(1.dp, SocOutline.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(shiftColor(item.type)))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(item.label, style = MaterialTheme.typography.labelMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            item.hours?.let { hours ->
+                Text(hours, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private data class ShiftLegendSpec(val type: ShiftType, val label: String, val hours: String? = null)
+
 
 private fun ScaleParseResult.periodTitle(): String {
     val start = periodStart ?: return "Escala processada"

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +62,7 @@ import br.com.leorvergani.escalasoc.ui.theme.SocOutline
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val AlertDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
@@ -68,6 +72,7 @@ fun AlertsScreen() {
     val result = ScaleSession.lastParseResult
     val alerts = result?.let { GenerateScaleAlertsUseCase()(it) }.orEmpty()
     var selectedFilter by rememberSaveable { mutableStateOf(AlertFilter.TODOS.name) }
+    var showCriteria by rememberSaveable { mutableStateOf(false) }
     val filter = AlertFilter.valueOf(selectedFilter)
     val filteredAlerts = alerts.filter { alert -> filter.matches(alert) }
 
@@ -81,6 +86,7 @@ fun AlertsScreen() {
 
         AlertsHero(result = result, alerts = alerts)
         AlertSummaryRow(alerts = alerts)
+        SeverityCriteriaCard(expanded = showCriteria, onToggle = { showCriteria = !showCriteria })
         AlertFilterRow(selected = filter, onSelect = { selectedFilter = it.name })
 
         if (filteredAlerts.isEmpty()) {
@@ -161,9 +167,19 @@ private fun AlertSummaryRow(alerts: List<ShiftAlert>) {
         SummarySpec("Atenção", alerts.count { it.severity == ShiftAlert.Severity.ATENCAO }, AlertWarning),
         SummarySpec("Info", alerts.count { it.severity == ShiftAlert.Severity.INFO }, AlertInfo)
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        items.forEach { item ->
-            AlertSummaryCard(item = item, modifier = Modifier.weight(1f))
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth >= 360.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                items.forEach { item ->
+                    AlertSummaryCard(item = item, modifier = Modifier.weight(1f))
+                }
+            }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                items(items) { item ->
+                    AlertSummaryCard(item = item, modifier = Modifier.width(112.dp))
+                }
+            }
         }
     }
 }
@@ -178,6 +194,38 @@ private fun AlertSummaryCard(item: SummarySpec, modifier: Modifier = Modifier) {
             Text(item.count.toString(), color = item.color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
         }
         Text(item.label, color = SocOnSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+
+@Composable
+private fun SeverityCriteriaCard(expanded: Boolean, onToggle: () -> Unit) {
+    SocCard(borderColor = SocOutline.copy(alpha = 0.34f), containerColor = SocSurface.copy(alpha = 0.82f)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Como os alertas são classificados", color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Critérios usados para priorizar a escala real.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onToggle) {
+                Text(if (expanded) "Ocultar" else "Ver critérios", color = SocPrimary, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (expanded) {
+            CriteriaLine("Crítico", AlertCritical, "Descanso < 11h, 6x1 excedida, inconsistência grave ou conflito que impede interpretar o turno.")
+            CriteriaLine("Atenção", AlertWarning, "Alteração de escala, observação relevante, BH/HE para revisar, turno esperado ausente ou período antigo.")
+            CriteriaLine("Info", AlertInfo, "Fonte carregada, escala salva, 6x1 dentro do limite, técnico selecionado ou status normal.")
+        }
+    }
+}
+
+@Composable
+private fun CriteriaLine(label: String, color: Color, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color).padding(top = 2.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(text, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -219,19 +267,30 @@ private fun PremiumAlertCard(alert: ShiftAlert, result: ScaleParseResult) {
                     SeverityBadge(alert.severity)
                 }
                 Text(formatAlertMessage(alert), color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "${result.fileName} • ${result.periodStart} a ${result.periodEnd} • Técnico: ${result.selectedCollaborator.orEmpty()}",
-                    color = SocOnSurfaceVariant.copy(alpha = 0.78f),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                AlertContextLine(alert = alert, result = result)
                 alert.date?.let { date ->
                     Text(date.format(AlertDateFormatter), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
+}
+
+
+@Composable
+private fun AlertContextLine(alert: ShiftAlert, result: ScaleParseResult) {
+    val text = if (alert.title.contains("Fonte", ignoreCase = true)) {
+        "${result.periodStart} a ${result.periodEnd} • Técnico: ${result.selectedCollaborator.orEmpty()}"
+    } else {
+        "Fonte: ${result.fileName}"
+    }
+    Text(
+        text,
+        color = SocOnSurfaceVariant.copy(alpha = 0.72f),
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @Composable
@@ -253,7 +312,15 @@ private fun formatAlertMessage(alert: ShiftAlert): String {
         }
     }
     if (alert.title.contains("6x1", ignoreCase = true)) {
-        return alert.message.replace(".", ".")
+        val isoDate = Regex("desde (\\d{4}-\\d{2}-\\d{2})").find(alert.message)?.groupValues?.getOrNull(1)
+        return isoDate?.let { rawDate ->
+            runCatching {
+                alert.message.replace(rawDate, LocalDate.parse(rawDate).format(DateTimeFormatter.ofPattern("dd/MM")))
+            }.getOrDefault(alert.message)
+        } ?: alert.message
+    }
+    if (alert.title.contains("Fonte", ignoreCase = true)) {
+        return alert.message.split(" • ").firstOrNull().orEmpty().ifBlank { alert.message }
     }
     return alert.message
 }

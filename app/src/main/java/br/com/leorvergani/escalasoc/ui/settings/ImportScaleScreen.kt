@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +58,7 @@ import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
 import br.com.leorvergani.escalasoc.ui.components.ImportOptionCard
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
+import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.SocPremiumBackground
 import br.com.leorvergani.escalasoc.ui.components.SuccessStatusPill
@@ -137,22 +139,10 @@ fun ImportScaleScreen() {
         }
     }
 
-    SocPremiumBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            PremiumHeader()
+    ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
+        PremiumHeader()
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-            Spacer(Modifier.height(16.dp))
-
-            Text(
+        Text(
                 text = "Importar Escala",
                 style = MaterialTheme.typography.headlineMedium,
                 color = SocOnBackground
@@ -204,9 +194,6 @@ fun ImportScaleScreen() {
                 Spacer(Modifier.height(16.dp))
                 TechnicalDetailsCard(cachePath = cachePath)
             }
-            Spacer(Modifier.height(100.dp))
-            }
-        }
     }
 }
 
