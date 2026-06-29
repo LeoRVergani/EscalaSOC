@@ -13,6 +13,7 @@ data class ShiftDay(
     val crossesMidnight: Boolean = type.crossesMidnightByDefault,
     val sourceStatus: String? = null,
     val notes: String? = null,
+    val teamMembers: List<String> = emptyList(),
     val isRealData: Boolean = false,
     val alerts: List<ShiftAlert> = emptyList()
 ) {

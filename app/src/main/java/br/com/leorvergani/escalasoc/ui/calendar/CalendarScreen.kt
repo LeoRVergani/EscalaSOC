@@ -200,6 +200,13 @@ private fun RealDayDetailCard(day: ShiftDay) {
         HorizontalDivider(color = SocOutline.copy(alpha = 0.28f))
         Text(day.label, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
         Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
+        Text(
+            text = if (day.teamMembers.isNotEmpty()) "Com: ${day.teamMembers.joinToString(", ")}" else "Equipe não localizada na escala",
+            style = MaterialTheme.typography.bodySmall,
+            color = SocOnSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
         day.sourceStatus?.let { status ->
             Text(
                 text = if (status.matches(Regex("[1-6]"))) "Sequência 6x1: $status" else "Status origem: $status",

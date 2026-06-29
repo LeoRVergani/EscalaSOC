@@ -138,10 +138,12 @@ class ScaleWorkbookParser {
             val row = getRow(rowIndex) ?: continue
             val date = row.getCell(0)?.dateFromCell(formatter, YearFallback) ?: continue
             val notes = row.getCell(6)?.text(formatter)?.trim()?.takeIf { it.isNotBlank() }
-            val foundShift = ShiftColumns.firstNotNullOfOrNull { (columnIndex, type) ->
+            val foundShiftEntry = ShiftColumns.firstNotNullOfOrNull { (columnIndex, type) ->
                 val cellText = row.getCell(columnIndex)?.text(formatter).orEmpty()
-                if (cellText.containsCollaborator(collaborator)) type else null
+                if (cellText.containsCollaborator(collaborator)) ShiftCellMatch(type, cellText) else null
             }
+            val foundShift = foundShiftEntry?.type
+            val teamMembers = foundShiftEntry?.rawCell.orEmpty().teamMembersExcluding(collaborator)
             val status = statusByDate[date]
             val missingTurnWithWorkSequence = foundShift == null && status.isWorkSequenceNumber()
             val type = foundShift ?: if (missingTurnWithWorkSequence) ShiftType.INCONSISTENCIA else status.toShiftTypeFallback()
@@ -161,6 +163,7 @@ class ScaleWorkbookParser {
                 crossesMidnight = type == ShiftType.NOITE,
                 sourceStatus = sourceStatus,
                 notes = finalNotes,
+                teamMembers = teamMembers,
                 isRealData = true
             )
         }
@@ -260,6 +263,17 @@ class ScaleWorkbookParser {
         if (key in blocked) return false
         return clean.matches(Regex("[A-Za-zÀ-ÿ._-]{3,}"))
     }
+
+    private data class ShiftCellMatch(val type: ShiftType, val rawCell: String)
+
+    private fun String.teamMembersExcluding(collaborator: String): List<String> {
+        return split('/', '\n', ',')
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .filterNot { it.sameToken(collaborator) }
+            .distinctBy { it.normalizedKey() }
+    }
+
 
 
     private fun String.containsCollaborator(collaborator: String): Boolean {

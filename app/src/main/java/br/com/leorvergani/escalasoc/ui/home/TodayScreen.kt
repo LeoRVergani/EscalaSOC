@@ -31,7 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
@@ -48,6 +52,7 @@ import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
 import br.com.leorvergani.escalasoc.data.notifications.offsetLabel
 import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
+import br.com.leorvergani.escalasoc.data.weather.WeatherForecastResult
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
@@ -55,7 +60,6 @@ import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
-import br.com.leorvergani.escalasoc.ui.components.WeatherMiniCard
 import br.com.leorvergani.escalasoc.ui.components.WeekSummaryCard
 import br.com.leorvergani.escalasoc.ui.components.demoWeekSummaryDays
 import br.com.leorvergani.escalasoc.ui.components.weekSummaryDaysFor
@@ -70,6 +74,8 @@ import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import br.com.leorvergani.escalasoc.ui.theme.SocTertiary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -93,7 +99,6 @@ fun TodayScreen() {
 @Composable
 private fun RealDashboard(result: ScaleParseResult) {
     val context = LocalContext.current
-    val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
     val notificationPreferences = remember(context) { NotificationPreferences(context.applicationContext) }
     val pauseReminder = notificationPreferences.load().pauseReminder
     val today = LocalDate.now()
@@ -107,11 +112,10 @@ private fun RealDashboard(result: ScaleParseResult) {
 
     val (weekDays, weekOutOfPeriod) = weekSummaryDaysFor(result, today)
     NextTurnHeroCard(day = nextShift ?: todayShift, result = result, outOfPeriod = !inPeriod)
-    (nextShift ?: todayShift)?.let { day -> WeatherMiniCard(date = day.date, repository = weatherRepository) }
     WeekSummaryCard(days = weekDays, demo = false, outOfPeriod = weekOutOfPeriod)
     QuickEventsCard(todayShift = todayShift, nextShift = nextShift, nextRest = nextRest, consecutive = consecutive)
     NextPauseCard(nextShift = nextShift, pauseReminder = pauseReminder)
-    ObservationsCard(day = todayShift ?: nextShift)
+    ObservationsCard(day = listOf(nextShift, todayShift).firstOrNull { !it?.notes.isNullOrBlank() })
     RealPeriodSummary(result)
 }
 
@@ -121,6 +125,12 @@ private fun NextTurnHeroCard(
     result: ScaleParseResult?,
     outOfPeriod: Boolean
 ) {
+    val context = LocalContext.current
+    val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
+    var weather by remember(day?.date) { mutableStateOf<WeatherForecastResult?>(null) }
+    LaunchedEffect(day?.date, weatherRepository) {
+        weather = day?.date?.let { date -> withContext(Dispatchers.IO) { weatherRepository.forecastFor(date) } }
+    }
     val accent = day?.let { shiftColor(it.type) } ?: SocPrimary
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -138,7 +148,7 @@ private fun NextTurnHeroCard(
                 .padding(18.dp)
         ) {
             NocHeroTexture()
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("PRÓXIMO TURNO", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.76f), fontWeight = FontWeight.Black)
                     if (result == null) DemoBadge() else ShiftBadge(day?.type ?: ShiftType.INDEFINIDO, accent)
@@ -153,12 +163,14 @@ private fun NextTurnHeroCard(
                         SocShieldLogo(modifier = Modifier.size(54.dp), accent = accent)
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(day.label, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Black)
-                            Text(day.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy, EEEE", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.72f))
+                            Text(day.label, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(day.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy, EEEE", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(day.timeLabel, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text("Técnico: ${result.selectedCollaborator.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                    Text("Técnico: ${result.selectedCollaborator.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    HeroWeatherLine(weather = weather)
+                    HeroTeamLine(day = day)
                     if (outOfPeriod) {
                         Text(
                             "Data atual fora do período da escala. Exibindo próximo turno do período.",
@@ -171,6 +183,42 @@ private fun NextTurnHeroCard(
         }
     }
 }
+
+@Composable
+private fun HeroWeatherLine(weather: WeatherForecastResult?) {
+    val text = when (weather) {
+        null -> "Carregando previsão..."
+        is WeatherForecastResult.Available -> {
+            val forecast = weather.forecast
+            val min = forecast.minTemperatureC?.let { "${it}°" } ?: "--"
+            val max = forecast.maxTemperatureC?.let { "${it}°" } ?: "--"
+            val rain = forecast.precipitationProbability?.let { " • chuva ${it}%" }.orEmpty()
+            "$min / $max$rain"
+        }
+        WeatherForecastResult.Unavailable -> "Previsão indisponível offline"
+    }
+    val icon = (weather as? WeatherForecastResult.Available)?.forecast?.icon ?: "--"
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            Text(icon, style = MaterialTheme.typography.labelLarge, color = Color.White)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Curitiba, PR", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.62f))
+            Text(text, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun HeroTeamLine(day: ShiftDay) {
+    val text = if (day.teamMembers.isNotEmpty()) {
+        "Com: ${day.teamMembers.joinToString(", ")}"
+    } else {
+        "Equipe não localizada na escala"
+    }
+    Text(text, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
 
 @Composable
 private fun NocHeroTexture() {
@@ -245,8 +293,8 @@ private fun NextPauseCard(nextShift: ShiftDay?, pauseReminder: br.com.leorvergan
 private fun ObservationsCard(day: ShiftDay?) {
     val note = day?.notes?.takeIf { it.isNotBlank() } ?: return
     SocCard(borderColor = SocOutline.copy(alpha = 0.30f), containerColor = SocSurface.copy(alpha = 0.82f)) {
-        Text("Observações", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
-        Text("Equipe: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+        Text("Observações da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+        Text("${day.date.format(DateTimeFormatter.ofPattern("dd/MM"))} • Equipe: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
     }
 }
 

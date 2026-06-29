@@ -70,7 +70,11 @@ private val AlertDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 @Composable
 fun AlertsScreen() {
     val result = ScaleSession.lastParseResult
-    val alerts = result?.let { GenerateScaleAlertsUseCase()(it) }.orEmpty()
+    val generatedAlerts = result?.let { GenerateScaleAlertsUseCase()(it) }.orEmpty()
+    val hasSixByOneExceeded = generatedAlerts.any { it.title.contains("6x1", ignoreCase = true) && it.severity == ShiftAlert.Severity.CRITICO }
+    val alerts = generatedAlerts.filterNot { alert ->
+        hasSixByOneExceeded && alert.title.contains("6x1", ignoreCase = true) && alert.severity == ShiftAlert.Severity.INFO
+    }
     var selectedFilter by rememberSaveable { mutableStateOf(AlertFilter.TODOS.name) }
     var showCriteria by rememberSaveable { mutableStateOf(false) }
     val filter = AlertFilter.valueOf(selectedFilter)
@@ -211,9 +215,9 @@ private fun SeverityCriteriaCard(expanded: Boolean, onToggle: () -> Unit) {
             }
         }
         if (expanded) {
-            CriteriaLine("Crítico", AlertCritical, "Descanso < 11h, 6x1 excedida, inconsistência grave ou conflito que impede interpretar o turno.")
-            CriteriaLine("Atenção", AlertWarning, "Alteração de escala, observação relevante, BH/HE para revisar, turno esperado ausente ou período antigo.")
-            CriteriaLine("Info", AlertInfo, "Fonte carregada, escala salva, 6x1 dentro do limite, técnico selecionado ou status normal.")
+            CriteriaLine("Crítico", AlertCritical, "Descanso < 11h, 6x1 excedida ou inconsistência grave.")
+            CriteriaLine("Atenção", AlertWarning, "Alteração de escala, observação relevante, BH/HE para revisar ou arquivo antigo.")
+            CriteriaLine("Info", AlertInfo, "Escala carregada, fonte da escala, regra dentro do limite ou técnico selecionado.")
         }
     }
 }
@@ -257,16 +261,16 @@ private fun PremiumAlertCard(alert: ShiftAlert, result: ScaleParseResult) {
     val color = alertColor(alert.severity)
     SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = SocSurface.copy(alpha = 0.88f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Box(modifier = Modifier.size(48.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)).border(1.dp, color.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(alertIcon(alert.severity), contentDescription = null, tint = color, modifier = Modifier.size(25.dp))
+            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)).border(1.dp, color.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(alertIcon(alert.severity), contentDescription = null, tint = color, modifier = Modifier.size(21.dp))
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                    Text(alert.title, color = SocOnSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(alert.title, color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Spacer(Modifier.size(8.dp))
                     SeverityBadge(alert.severity)
                 }
-                Text(formatAlertMessage(alert), color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text(formatAlertMessage(alert), color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 AlertContextLine(alert = alert, result = result)
                 alert.date?.let { date ->
                     Text(date.format(AlertDateFormatter), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
