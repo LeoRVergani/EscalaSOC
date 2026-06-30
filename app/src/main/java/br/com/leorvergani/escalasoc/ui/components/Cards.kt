@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import br.com.leorvergani.escalasoc.domain.model.ShiftAlert
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocBlue
 import br.com.leorvergani.escalasoc.ui.theme.SocBorder
 import br.com.leorvergani.escalasoc.ui.theme.SocGreen
@@ -57,9 +58,9 @@ fun BaseSocCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
+            .border(1.dp, borderColor, PremiumShapes.cardMedium),
         colors = CardDefaults.cardColors(containerColor = SocSurface),
-        shape = RoundedCornerShape(16.dp)
+        shape = PremiumShapes.cardMedium
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -334,7 +335,7 @@ fun SettingsCard(
                     Button(
                         onClick = onActionClick,
                         colors = ButtonDefaults.buttonColors(containerColor = SocBlue, contentColor = SocText),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = PremiumShapes.cardSmall
                     ) {
                         Text(text = actionText, fontWeight = FontWeight.Bold)
                     }

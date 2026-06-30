@@ -65,6 +65,7 @@ import br.com.leorvergani.escalasoc.ui.components.demoWeekSummaryDays
 import br.com.leorvergani.escalasoc.ui.components.weekSummaryDaysFor
 import br.com.leorvergani.escalasoc.ui.components.SocShieldLogo
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
@@ -133,7 +134,7 @@ private fun NextTurnHeroCard(
     }
     val accent = day?.let { shiftColor(it.type) } ?: SocPrimary
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = PremiumShapes.cardLarge,
         color = Color.Transparent,
         border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.38f)),
         modifier = Modifier.fillMaxWidth()
@@ -201,15 +202,11 @@ private fun HeroWeatherChip(weather: WeatherForecastResult?) {
     }
     val icon = (weather as? WeatherForecastResult.Available)?.forecast?.icon ?: "--"
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.13f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(icon, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
         Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(icon, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -311,7 +308,7 @@ private fun EventLine(label: String, day: ShiftDay?) {
 @Composable
 private fun NextPauseCard(nextShift: ShiftDay?, pauseReminder: br.com.leorvergani.escalasoc.data.notifications.PauseReminder) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = PremiumShapes.cardMedium,
         color = SocSurface.copy(alpha = 0.82f),
         border = BorderStroke(1.dp, SocTertiary.copy(alpha = 0.30f)),
         modifier = Modifier.fillMaxWidth()
@@ -401,9 +398,9 @@ private data class SummaryMetricSpec(val label: String, val value: String, val i
 private fun SummaryMetric(label: String, value: String, icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(PremiumShapes.cardSmall)
             .background(SocSurfaceElevated.copy(alpha = 0.90f))
-            .border(1.dp, color.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+            .border(1.dp, color.copy(alpha = 0.24f), PremiumShapes.cardSmall)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -419,14 +416,14 @@ private fun SummaryMetric(label: String, value: String, icon: ImageVector, color
 @Composable
 private fun SafetyCard() {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = PremiumShapes.cardMedium,
         color = SocSurfaceElevated.copy(alpha = 0.86f),
         border = BorderStroke(1.dp, SocTertiary.copy(alpha = 0.30f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(SocTertiary.copy(alpha = 0.16f)),
+                modifier = Modifier.size(44.dp).clip(PremiumShapes.cardSmall).background(SocTertiary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.Security, contentDescription = null, tint = SocTertiary)
@@ -460,9 +457,9 @@ private fun ImportVisualButton() {
 private fun ShiftBadge(type: ShiftType, color: Color) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PremiumShapes.chip)
             .background(color.copy(alpha = 0.18f))
-            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+            .border(1.dp, color.copy(alpha = 0.35f), PremiumShapes.chip)
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(type.label, style = MaterialTheme.typography.labelSmall, color = SocOnPrimary, fontWeight = FontWeight.Bold)
@@ -473,9 +470,9 @@ private fun ShiftBadge(type: ShiftType, color: Color) {
 private fun DemoBadge() {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PremiumShapes.chip)
             .background(SocPrimary.copy(alpha = 0.16f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+            .border(1.dp, SocPrimary.copy(alpha = 0.32f), PremiumShapes.chip)
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text("demo", style = MaterialTheme.typography.labelSmall, color = SocPrimary, fontWeight = FontWeight.Bold)

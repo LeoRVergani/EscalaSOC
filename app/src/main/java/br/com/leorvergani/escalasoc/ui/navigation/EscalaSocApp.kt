@@ -1,6 +1,8 @@
 package br.com.leorvergani.escalasoc.ui.navigation
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +31,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -38,6 +42,7 @@ import br.com.leorvergani.escalasoc.ui.home.TodayScreen
 import br.com.leorvergani.escalasoc.ui.settings.ImportScaleScreen
 import br.com.leorvergani.escalasoc.ui.settings.SettingsScreen
 import br.com.leorvergani.escalasoc.ui.theme.EscalaSocTheme
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocOutline
@@ -79,11 +84,19 @@ fun EscalaSocApp() {
                             selected = selected,
                             onClick = { selectedTab = index },
                             icon = {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.icon,
-                                    contentDescription = item.label,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (selected) 36.dp else 24.dp)
+                                        .clip(PremiumShapes.navPill)
+                                        .background(if (selected) SocPrimary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.icon,
+                                        contentDescription = item.label,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             },
                             label = {
                                 Text(text = item.label, style = MaterialTheme.typography.labelSmall)
@@ -91,7 +104,7 @@ fun EscalaSocApp() {
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = SocPrimary,
                                 selectedTextColor = SocPrimary,
-                                indicatorColor = if (item.label == "Importar") SocPrimary.copy(alpha = 0.20f) else SocPrimary.copy(alpha = 0.16f),
+                                indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                                 unselectedIconColor = SocOnSurfaceVariant,
                                 unselectedTextColor = SocOnSurfaceVariant
                             )

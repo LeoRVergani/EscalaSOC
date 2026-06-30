@@ -71,6 +71,7 @@ import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.SocPremiumBackground
 import br.com.leorvergani.escalasoc.ui.components.SuccessStatusPill
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
 import br.com.leorvergani.escalasoc.ui.theme.AlertWarning
 import br.com.leorvergani.escalasoc.ui.theme.ShiftFolga
@@ -234,10 +235,6 @@ fun ImportScaleScreen() {
 
             Spacer(Modifier.height(24.dp))
             OfficialTemplateCard()
-            if (cachePath.isNotBlank()) {
-                Spacer(Modifier.height(16.dp))
-                TechnicalDetailsCard(cachePath = cachePath)
-            }
     }
 }
 
@@ -259,7 +256,7 @@ private fun LocalFileCard(
     Surface(
         onClick = onClick,
         enabled = state != LocalImportState.Loading,
-        shape = RoundedCornerShape(14.dp),
+        shape = PremiumShapes.cardMedium,
         color = SocSurface,
         border = BorderStroke(1.dp, accent.copy(alpha = if (state == LocalImportState.Idle) 0.35f else 0.50f)),
         modifier = Modifier.fillMaxWidth()
@@ -308,20 +305,6 @@ private fun LocalFileCard(
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocOnSurfaceVariant)
             }
         }
-    }
-}
-
-@Composable
-private fun TechnicalDetailsCard(cachePath: String) {
-    SocCard(containerColor = SocSurfaceElevated, borderColor = Color.Transparent) {
-        Text("Detalhes técnicos", style = MaterialTheme.typography.labelLarge, color = SocOnSurface)
-        Text(
-            text = "Arquivo persistente: $cachePath",
-            style = MaterialTheme.typography.bodySmall,
-            color = SocOnSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -430,7 +413,7 @@ private fun OneDriveSharePointCard(
     SocCard(borderColor = SocPrimary.copy(alpha = 0.32f), containerColor = SocSurface.copy(alpha = 0.86f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(SocPrimary.copy(alpha = 0.14f)),
+                modifier = Modifier.size(46.dp).clip(PremiumShapes.cardMedium).background(SocPrimary.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.CloudQueue, contentDescription = null, tint = SocPrimary)
@@ -563,7 +546,7 @@ private fun OneDriveSharePointCard(
 @Composable
 private fun OneDriveFileRow(file: GraphDriveFile, suggested: Boolean, enabled: Boolean, onUse: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = PremiumShapes.cardMedium,
         color = SocSurfaceElevated.copy(alpha = 0.82f),
         border = BorderStroke(1.dp, if (suggested) ShiftFolga.copy(alpha = 0.32f) else SocOnSurfaceVariant.copy(alpha = 0.14f)),
         modifier = Modifier.fillMaxWidth()

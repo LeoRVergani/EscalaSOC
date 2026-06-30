@@ -52,6 +52,7 @@ import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.WeatherMiniCard
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
@@ -195,7 +196,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
     val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
     SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = SocPrimary.copy(alpha = 0.08f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(PremiumShapes.cardSmall).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(18.dp).clip(CircleShape).background(color))
             }
             Spacer(Modifier.size(12.dp))
@@ -238,7 +239,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
 private fun LegendChip(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
+        shape = PremiumShapes.chip,
         color = SocPrimary.copy(alpha = 0.10f),
         border = androidx.compose.foundation.BorderStroke(1.dp, SocPrimary.copy(alpha = 0.28f))
     ) {
@@ -266,7 +267,7 @@ private fun LegendDialog(onDismiss: () -> Unit) {
             ShiftLegendGrid(items = legendItems())
         },
         containerColor = br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated,
-        shape = RoundedCornerShape(20.dp)
+        shape = PremiumShapes.cardLarge
     )
 }
 
@@ -360,14 +361,14 @@ private fun fakeJulyDays(): List<ShiftDay> {
 
 @Composable
 private fun DemoBadge() {
-    Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(SocPrimary.copy(alpha = 0.14f)).border(1.dp, SocPrimary.copy(alpha = 0.30f), RoundedCornerShape(999.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+    Box(modifier = Modifier.clip(PremiumShapes.chip).background(SocPrimary.copy(alpha = 0.14f)).border(1.dp, SocPrimary.copy(alpha = 0.30f), PremiumShapes.chip).padding(horizontal = 8.dp, vertical = 3.dp)) {
         Text("Demonstração", style = MaterialTheme.typography.labelSmall, color = SocPrimary)
     }
 }
 
 @Composable
 private fun RealBadge(text: String) {
-    Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(SocPrimary.copy(alpha = 0.14f)).border(1.dp, SocPrimary.copy(alpha = 0.30f), RoundedCornerShape(999.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+    Box(modifier = Modifier.clip(PremiumShapes.chip).background(SocPrimary.copy(alpha = 0.14f)).border(1.dp, SocPrimary.copy(alpha = 0.30f), PremiumShapes.chip).padding(horizontal = 8.dp, vertical = 3.dp)) {
         Text(text.ifBlank { "Real" }, style = MaterialTheme.typography.labelSmall, color = SocPrimary)
     }
 }

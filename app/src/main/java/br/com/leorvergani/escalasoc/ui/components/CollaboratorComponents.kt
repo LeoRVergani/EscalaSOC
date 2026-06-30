@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
@@ -44,9 +45,9 @@ fun SelectedCollaboratorBadge(
     val name = collaborator?.takeIf { it.isNotBlank() }
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PremiumShapes.chip)
             .background(SocPrimary.copy(alpha = 0.14f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+            .border(1.dp, SocPrimary.copy(alpha = 0.35f), PremiumShapes.chip)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -154,9 +155,9 @@ fun CollaboratorChip(
     Row(
         modifier = modifier
             .height(38.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PremiumShapes.chip)
             .background(color.copy(alpha = if (selected) 0.18f else 0.08f))
-            .border(1.dp, if (selected) SocPrimary else SocOutline.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
+            .border(1.dp, if (selected) SocPrimary else SocOutline.copy(alpha = 0.65f), PremiumShapes.chip)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

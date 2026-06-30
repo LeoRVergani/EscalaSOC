@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.leorvergani.escalasoc.domain.model.ShiftAlert
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
 import br.com.leorvergani.escalasoc.ui.theme.AlertInfo
 import br.com.leorvergani.escalasoc.ui.theme.AlertWarning
@@ -67,9 +68,9 @@ fun Pill(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PremiumShapes.chip)
             .background(color.copy(alpha = 0.15f))
-            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+            .border(1.dp, color.copy(alpha = 0.35f), PremiumShapes.chip)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

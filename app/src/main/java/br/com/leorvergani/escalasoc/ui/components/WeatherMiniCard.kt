@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.weather.WeatherForecastResult
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
@@ -50,9 +51,9 @@ fun WeatherMiniCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(PremiumShapes.cardMedium)
             .background(SocSurfaceElevated.copy(alpha = 0.78f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+            .border(1.dp, SocPrimary.copy(alpha = 0.22f), PremiumShapes.cardMedium)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)

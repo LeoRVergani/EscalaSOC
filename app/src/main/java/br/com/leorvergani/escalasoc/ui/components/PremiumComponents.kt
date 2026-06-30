@@ -49,6 +49,7 @@ import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
@@ -140,7 +141,7 @@ fun SocCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = PremiumShapes.cardMedium,
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = contentColor
@@ -187,7 +188,7 @@ fun ScheduleDetailCard(day: ShiftDay) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(PremiumShapes.cardSmall)
                     .background(accentColor.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -227,7 +228,7 @@ fun ImportOptionCard(
     Surface(
         onClick = onClick,
         enabled = isAvailable,
-        shape = RoundedCornerShape(14.dp),
+        shape = PremiumShapes.cardMedium,
         color = SocSurface,
         border = BorderStroke(1.dp, SocOutline.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth()
@@ -254,7 +255,7 @@ fun ImportOptionCard(
             )
             if (status != null) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = PremiumShapes.cardSmall,
                     color = SocSurfaceElevated
                 ) {
                     Text(

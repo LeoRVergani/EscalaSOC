@@ -54,6 +54,7 @@ import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SectionHeader
 import br.com.leorvergani.escalasoc.ui.components.SettingsCard
 import br.com.leorvergani.escalasoc.ui.components.SocCard
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
@@ -145,16 +146,6 @@ fun SettingsScreen() {
         result?.let { currentResult ->
             LocalStorageCard(result = currentResult, onClear = { coordinator.clearLocalScale() })
         }
-        SettingsCard(
-            title = "Segurança",
-            items = listOf("Sem senha SOC no app", "Login Microsoft futuro", "Leitura segura do arquivo no armazenamento interno"),
-            icon = Icons.Default.Security
-        )
-        SettingsCard(
-            title = "Regras validadas",
-            items = listOf("6x1", "Descanso mínimo de 11h", "Inconsistências entre turnos"),
-            icon = Icons.AutoMirrored.Filled.Rule
-        )
     }
 }
 
@@ -311,7 +302,7 @@ private fun ProfileMetricsRow(worked: Int, rest: Int, hours: Int) {
 @Composable
 private fun ProfileMetric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(SocSurfaceElevated).padding(10.dp),
+        modifier = modifier.clip(PremiumShapes.cardSmall).background(SocSurfaceElevated).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, color = SocOnSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

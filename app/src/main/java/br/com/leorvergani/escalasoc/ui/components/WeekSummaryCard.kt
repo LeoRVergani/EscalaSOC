@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
@@ -129,9 +130,9 @@ private fun WeekDayPill(
 private fun DemoBadgeSmall() {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PremiumShapes.chip)
             .background(SocPrimary.copy(alpha = 0.16f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+            .border(1.dp, SocPrimary.copy(alpha = 0.32f), PremiumShapes.chip)
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text("demo", style = MaterialTheme.typography.labelSmall, color = SocPrimary, fontWeight = FontWeight.Bold)

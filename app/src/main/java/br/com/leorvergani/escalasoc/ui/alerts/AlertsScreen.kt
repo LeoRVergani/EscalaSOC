@@ -52,6 +52,7 @@ import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.alertColor
 import br.com.leorvergani.escalasoc.ui.components.alertIcon
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
 import br.com.leorvergani.escalasoc.ui.theme.AlertInfo
 import br.com.leorvergani.escalasoc.ui.theme.AlertWarning
@@ -112,7 +113,7 @@ private fun DemoAlertsEmptyState() {
     SocCard(borderColor = SocPrimary.copy(alpha = 0.35f), containerColor = SocSurface.copy(alpha = 0.88f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(SocPrimary.copy(alpha = 0.16f)),
+                modifier = Modifier.size(46.dp).clip(PremiumShapes.cardMedium).background(SocPrimary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.Analytics, contentDescription = null, tint = SocPrimary)
@@ -130,7 +131,7 @@ private fun DemoAlertsEmptyState() {
 @Composable
 private fun AlertsHero(result: ScaleParseResult, alerts: List<ShiftAlert>) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = PremiumShapes.cardLarge,
         color = Color.Transparent,
         border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.34f)),
         modifier = Modifier.fillMaxWidth()
@@ -158,7 +159,7 @@ private fun AlertsHero(result: ScaleParseResult, alerts: List<ShiftAlert>) {
 @Composable
 private fun CountBadge(count: Int) {
     Box(
-        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 5.dp)
+        modifier = Modifier.clip(PremiumShapes.chip).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.22f), PremiumShapes.chip).padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text("$count", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
     }
@@ -191,7 +192,7 @@ private fun AlertSummaryRow(alerts: List<ShiftAlert>) {
 @Composable
 private fun AlertSummaryCard(item: SummarySpec, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(SocSurfaceElevated.copy(alpha = 0.90f)).border(1.dp, item.color.copy(alpha = 0.32f), RoundedCornerShape(14.dp)).padding(12.dp),
+        modifier = modifier.clip(PremiumShapes.cardMedium).background(SocSurfaceElevated.copy(alpha = 0.90f)).border(1.dp, item.color.copy(alpha = 0.32f), PremiumShapes.cardMedium).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(modifier = Modifier.size(30.dp).clip(CircleShape).background(item.color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -241,9 +242,9 @@ private fun AlertFilterRow(selected: AlertFilter, onSelect: (AlertFilter) -> Uni
             val color = filter.color
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PremiumShapes.chip)
                     .background(color.copy(alpha = if (active) 0.20f else 0.08f))
-                    .border(1.dp, color.copy(alpha = if (active) 0.48f else 0.22f), RoundedCornerShape(999.dp))
+                    .border(1.dp, color.copy(alpha = if (active) 0.48f else 0.22f), PremiumShapes.chip)
                     .clickable { onSelect(filter) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -300,7 +301,7 @@ private fun AlertContextLine(alert: ShiftAlert, result: ScaleParseResult) {
 @Composable
 private fun SeverityBadge(severity: ShiftAlert.Severity) {
     val color = alertColor(severity)
-    Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(color.copy(alpha = 0.15f)).border(1.dp, color.copy(alpha = 0.34f), RoundedCornerShape(999.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Box(modifier = Modifier.clip(PremiumShapes.chip).background(color.copy(alpha = 0.15f)).border(1.dp, color.copy(alpha = 0.34f), PremiumShapes.chip).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Text(severity.label, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
 }
