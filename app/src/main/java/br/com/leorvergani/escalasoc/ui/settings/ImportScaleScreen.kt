@@ -1,5 +1,8 @@
 package br.com.leorvergani.escalasoc.ui.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +55,10 @@ import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.importer.FileImportRepository
 import br.com.leorvergani.escalasoc.data.importer.ImportResult
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
+import br.com.leorvergani.escalasoc.data.remote.microsoft.GraphDriveFile
+import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAccountInfo
+import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAuthManager
+import br.com.leorvergani.escalasoc.data.remote.microsoft.OneDriveScaleRepository
 import br.com.leorvergani.escalasoc.data.parser.ScaleWorkbookParser
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
@@ -71,8 +79,12 @@ import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private val scaleMimeTypes = arrayOf(
     "application/vnd.ms-excel",
@@ -88,6 +100,7 @@ fun ImportScaleScreen() {
     val repository = remember(context) { FileImportRepository(context.applicationContext) }
     val scaleParser = remember { ScaleWorkbookParser() }
     val coordinator = remember(context) { ScaleSessionCoordinator(context) }
+    val activity = context.findActivity()
 
     var localState by rememberSaveable { mutableStateOf(if (ScaleSession.lastParseResult != null) LocalImportState.Success.name else LocalImportState.Idle.name) }
     var fileName by rememberSaveable { mutableStateOf(ScaleSession.originalFileName.orEmpty()) }
@@ -181,11 +194,18 @@ fun ImportScaleScreen() {
             }
 
             Spacer(Modifier.height(16.dp))
-            ImportOptionCard(
-                title = "OneDrive / SharePoint",
-                icon = Icons.Outlined.CloudQueue,
-                status = "Em breve",
-                isAvailable = false
+            OneDriveSharePointCard(
+                activity = activity,
+                coordinator = coordinator,
+                onDownloaded = { downloaded ->
+                    parseResult = downloaded
+                    localState = LocalImportState.Success.name
+                    fileName = ScaleSession.originalFileName ?: downloaded.fileName
+                    fileSize = ScaleSession.fileSizeBytes ?: 0L
+                    cachePath = ScaleSession.persistedFilePath.orEmpty()
+                    fileExtension = ScaleSession.fileExtension.orEmpty()
+                    selectedTechnician = downloaded.selectedCollaborator.orEmpty()
+                }
             )
 
             Spacer(Modifier.height(24.dp))
@@ -350,6 +370,180 @@ private fun OfficialTemplateCard() {
             }
         }
     }
+}
+
+@Composable
+private fun OneDriveSharePointCard(
+    activity: Activity?,
+    coordinator: ScaleSessionCoordinator,
+    onDownloaded: (ScaleParseResult) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val authManager = remember(activity) { activity?.let { MicrosoftAuthManager(it) } }
+    val oneDriveRepository = remember(context) { OneDriveScaleRepository(context.applicationContext) }
+    var loading by rememberSaveable { mutableStateOf(false) }
+    var account by remember { mutableStateOf<MicrosoftAccountInfo?>(null) }
+    var files by remember { mutableStateOf<List<GraphDriveFile>>(emptyList()) }
+    var message by rememberSaveable { mutableStateOf("") }
+    val configured = authManager?.isConfigured == true
+
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.32f), containerColor = SocSurface.copy(alpha = 0.86f)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(SocPrimary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.CloudQueue, contentDescription = null, tint = SocPrimary)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("OneDrive / SharePoint", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+                Text(
+                    if (configured) "Entre com sua conta corporativa para localizar a escala automaticamente." else "Configure client_id e redirect_uri para ativar o OneDrive.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SocOnSurfaceVariant
+                )
+            }
+            if (loading) CircularProgressIndicator(modifier = Modifier.size(22.dp), color = SocPrimary, strokeWidth = 2.dp)
+        }
+
+        if (!configured) {
+            Text("Redirect Android: msauth://br.com.leorvergani.escalasoc/<SIGNATURE_HASH>", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            return@SocCard
+        }
+
+        account?.let { currentAccount ->
+            SuccessStatusPill(text = currentAccount.label.ifBlank { "Conta Microsoft conectada" }, color = ShiftFolga)
+        }
+
+        if (message.isNotBlank()) {
+            Text(message, color = if (message.contains("sucesso", ignoreCase = true)) ShiftFolga else AlertWarning, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            if (account == null) {
+                TextButton(
+                    enabled = !loading && activity != null,
+                    onClick = {
+                        val manager = authManager ?: return@TextButton
+                        loading = true
+                        message = ""
+                        scope.launch {
+                            runCatching { manager.signIn() }
+                                .onSuccess { account = it }
+                                .onFailure { message = it.message ?: "Não foi possível conectar à Microsoft." }
+                            loading = false
+                        }
+                    }
+                ) { Text("Conectar Microsoft", color = SocPrimary) }
+            } else {
+                TextButton(
+                    enabled = !loading,
+                    onClick = {
+                        val manager = authManager ?: return@TextButton
+                        loading = true
+                        message = ""
+                        scope.launch {
+                            runCatching {
+                                val token = manager.accessToken()
+                                withContext(Dispatchers.IO) { oneDriveRepository.search(token) }
+                            }.onSuccess { found ->
+                                files = found
+                                message = if (found.isEmpty()) {
+                                    "Arquivo não encontrado no OneDrive pessoal. Pode estar em SharePoint/biblioteca compartilhada."
+                                } else "${found.size} arquivo(s) encontrado(s)."
+                            }.onFailure { message = it.message ?: "Falha ao procurar escalas." }
+                            loading = false
+                        }
+                    }
+                ) { Text("Procurar escalas", color = SocPrimary) }
+                TextButton(
+                    enabled = !loading,
+                    onClick = {
+                        val manager = authManager ?: return@TextButton
+                        loading = true
+                        scope.launch {
+                            runCatching { manager.signOut() }
+                            account = null
+                            files = emptyList()
+                            message = "Conta desconectada."
+                            loading = false
+                        }
+                    }
+                ) { Text("Sair", color = SocPrimary) }
+            }
+        }
+
+        files.take(5).forEachIndexed { index, file ->
+            OneDriveFileRow(
+                file = file,
+                suggested = index == 0,
+                enabled = !loading,
+                onUse = {
+                    val manager = authManager ?: return@OneDriveFileRow
+                    loading = true
+                    message = "Baixando ${file.name}..."
+                    scope.launch {
+                        runCatching {
+                            val token = manager.accessToken()
+                            val downloaded = withContext(Dispatchers.IO) { oneDriveRepository.download(token, file) }
+                            coordinator.saveDownloadedScale(
+                                downloadedFile = downloaded,
+                                originalFileName = file.name,
+                                extension = file.extension,
+                                preferredCollaborator = ScaleSession.selectedCollaborator
+                            )
+                        }.onSuccess { parsed ->
+                            onDownloaded(parsed)
+                            message = "Escala baixada e analisada com sucesso."
+                        }.onFailure { message = it.message ?: "Falha ao baixar e processar a escala." }
+                        loading = false
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OneDriveFileRow(file: GraphDriveFile, suggested: Boolean, enabled: Boolean, onUse: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = SocSurfaceElevated.copy(alpha = 0.82f),
+        border = BorderStroke(1.dp, if (suggested) ShiftFolga.copy(alpha = 0.32f) else SocOnSurfaceVariant.copy(alpha = 0.14f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(file.name, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${formatGraphDate(file)} • ${formatBytes(file.sizeBytes)}${file.path?.let { " • $it" }.orEmpty()}",
+                        color = SocOnSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (suggested) SuccessStatusPill(text = "mais recente", color = ShiftFolga)
+            }
+            TextButton(enabled = enabled, onClick = onUse, contentPadding = PaddingValues(0.dp)) {
+                Text("Baixar e usar", color = SocPrimary)
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+private fun formatGraphDate(file: GraphDriveFile): String {
+    val instant = file.lastModified ?: return "data não informada"
+    return DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault()).format(instant)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private enum class LocalImportState {

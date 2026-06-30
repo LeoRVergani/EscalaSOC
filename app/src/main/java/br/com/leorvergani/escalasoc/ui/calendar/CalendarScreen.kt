@@ -78,7 +78,7 @@ fun CalendarScreen() {
 
 @Composable
 private fun RealCalendarContent(result: ScaleParseResult) {
-    var selectedDay by remember(result.selectedCollaborator, result.days) { mutableStateOf(result.days.firstOrNull()) }
+    var selectedDay by remember(result) { mutableStateOf(result.bestInitialSelectedDay()) }
 
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -251,12 +251,16 @@ private fun ShiftLegendCard(items: List<ShiftLegendSpec>) {
             Text("Toque no dia para ver horários", style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth < 360.dp) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    items(items) { item -> ShiftLegendItem(item = item, modifier = Modifier.width(104.dp)) }
+            if (maxWidth < 340.dp) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    items(items) { item -> ShiftLegendItem(item = item, modifier = Modifier.width(88.dp)) }
                 }
             } else {
-                val columns = if (maxWidth > 460.dp) 3 else 2
+                val columns = when {
+                    maxWidth > 540.dp -> 4
+                    maxWidth > 380.dp -> 3
+                    else -> 2
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items.chunked(columns).forEach { rowItems ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -277,17 +281,28 @@ private fun ShiftLegendItem(item: ShiftLegendSpec, modifier: Modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(shiftColor(item.type).copy(alpha = 0.12f))
             .border(1.dp, shiftColor(item.type).copy(alpha = 0.24f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 9.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(shiftColor(item.type)))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(shiftColor(item.type)))
         Text(item.label, style = MaterialTheme.typography.labelSmall, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 private data class ShiftLegendSpec(val type: ShiftType, val label: String)
 
+
+
+private fun ScaleParseResult.bestInitialSelectedDay(today: LocalDate = LocalDate.now()): ShiftDay? {
+    val sorted = days.sortedBy { it.date }
+    if (sorted.isEmpty()) return null
+    val inPeriod = periodStart != null && periodEnd != null && !today.isBefore(periodStart) && !today.isAfter(periodEnd)
+    if (inPeriod) sorted.firstOrNull { it.date == today }?.let { return it }
+    return sorted.firstOrNull { !it.date.isBefore(today) && it.type.isWorkShift }
+        ?: sorted.firstOrNull { it.type.isWorkShift }
+        ?: sorted.first()
+}
 
 private fun ScaleParseResult.periodTitle(): String {
     val start = periodStart ?: return "Escala processada"

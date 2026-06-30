@@ -66,6 +66,40 @@ class ScaleSessionCoordinator(context: Context) {
         return metadata
     }
 
+    fun saveDownloadedScale(
+        downloadedFile: File,
+        originalFileName: String,
+        extension: String,
+        preferredCollaborator: String? = ScaleSession.selectedCollaborator
+    ): ScaleParseResult {
+        val parsed = parser.parse(
+            file = downloadedFile,
+            fileName = originalFileName,
+            extension = extension,
+            selectedCollaborator = preferredCollaborator
+        )
+        val metadata = localStorage.persistFromFile(
+            sourceFile = downloadedFile,
+            originalFileName = originalFileName,
+            extension = extension,
+            selectedCollaborator = parsed.selectedCollaborator,
+            periodStart = parsed.periodStart,
+            periodEnd = parsed.periodEnd
+        )
+        preferences.saveImport(metadata)
+        ScaleSession.updateParseResult(
+            result = parsed,
+            cachePath = metadata.persistedFilePath,
+            persistedFilePath = metadata.persistedFilePath,
+            originalFileName = metadata.originalFileName,
+            lastImportTimestamp = metadata.importTimestamp,
+            fileSizeBytes = metadata.sizeBytes,
+            fileExtension = metadata.extension
+        )
+        notificationScheduler.reschedule(parsed)
+        return parsed
+    }
+
     fun selectCollaborator(collaborator: String): ScaleParseResult? {
         val current = ScaleSession.lastParseResult ?: return null
         if (!current.validCollaborators().contains(collaborator)) return current

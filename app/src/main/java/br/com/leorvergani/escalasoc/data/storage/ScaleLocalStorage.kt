@@ -36,6 +36,32 @@ class ScaleLocalStorage(private val context: Context) {
         )
     }
 
+    fun persistFromFile(
+        sourceFile: File,
+        originalFileName: String,
+        extension: String,
+        selectedCollaborator: String?,
+        periodStart: java.time.LocalDate?,
+        periodEnd: java.time.LocalDate?
+    ): SavedScaleMetadata {
+        clearScaleFiles()
+        val safeExtension = extension.lowercase(Locale.ROOT).ifBlank { originalFileName.substringAfterLast('.', "xls") }
+        val target = File(scalesDir, "${CurrentScaleBaseName}.${safeExtension}")
+        val sizeBytes = sourceFile.inputStream().use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        return SavedScaleMetadata(
+            originalFileName = originalFileName,
+            sizeBytes = sizeBytes,
+            extension = safeExtension,
+            importTimestamp = System.currentTimeMillis(),
+            persistedFilePath = target.absolutePath,
+            periodStart = periodStart,
+            periodEnd = periodEnd,
+            selectedCollaborator = selectedCollaborator
+        )
+    }
+
     fun currentScaleFile(metadata: SavedScaleMetadata?): File? {
         val path = metadata?.persistedFilePath ?: return null
         return File(path).takeIf { it.exists() && it.isFile }

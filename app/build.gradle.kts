@@ -49,6 +49,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.apache.poi)
     implementation(libs.apache.poi.ooxml)
+    implementation(libs.msal) {
+        exclude(group = "io.opentelemetry", module = "opentelemetry-bom")
+        exclude(group = "com.microsoft.device.display", module = "display-mask")
+    }
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

@@ -1,0 +1,15 @@
+{
+  "client_id": "COLOQUE_SEU_CLIENT_ID_AQUI",
+  "authorization_user_agent": "DEFAULT",
+  "redirect_uri": "COLOQUE_SUA_REDIRECT_URI_AQUI",
+  "account_mode": "SINGLE",
+  "broker_redirect_uri_registered": false,
+  "authorities": [
+    {
+      "type": "AAD",
+      "audience": {
+        "type": "AzureADandPersonalMicrosoftAccount"
+      }
+    }
+  ]
+}
