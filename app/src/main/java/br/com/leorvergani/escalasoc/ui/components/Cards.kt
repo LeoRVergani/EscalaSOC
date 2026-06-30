@@ -57,9 +57,9 @@ fun BaseSocCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(20.dp)),
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
         colors = CardDefaults.cardColors(containerColor = SocSurface),
-        shape = RoundedCornerShape(20.dp)
+        shape = RoundedCornerShape(16.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

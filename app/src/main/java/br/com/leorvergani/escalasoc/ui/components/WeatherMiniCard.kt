@@ -50,9 +50,9 @@ fun WeatherMiniCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(SocSurfaceElevated.copy(alpha = 0.78f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+            .border(1.dp, SocPrimary.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)

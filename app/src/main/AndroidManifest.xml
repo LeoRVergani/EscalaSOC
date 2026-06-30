@@ -18,21 +18,6 @@
             android:name=".data.notifications.ShiftNotificationReceiver"
             android:exported="false" />
 
-        <!-- Configure o path com o SIGNATURE_HASH do Entra ID: msauth://br.com.leorvergani.escalasoc/<SIGNATURE_HASH> -->
-        <activity
-            android:name="com.microsoft.identity.client.BrowserTabActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="msauth"
-                    android:host="br.com.leorvergani.escalasoc"
-                    android:path="/COLOQUE_SUA_SIGNATURE_HASH_AQUI" />
-            </intent-filter>
-        </activity>
-
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -45,6 +30,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+    
+        <activity
+            android:name="com.microsoft.identity.client.BrowserTabActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="msauth"
+                    android:host="br.com.leorvergani.escalasoc"
+                    android:path="/aDuyoaLJmW/mi8/VgLwsvRkuxQQ=" />
+            </intent-filter>
+        </activity>
+
     </application>
 
 </manifest>

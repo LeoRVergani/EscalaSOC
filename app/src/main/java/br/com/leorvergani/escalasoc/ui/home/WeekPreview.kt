@@ -44,8 +44,8 @@ fun WeekPreview() {
 
     Card(
         colors = CardDefaults.cardColors(containerColor = SocSurface),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.border(1.dp, SocBorder.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.border(1.dp, SocBorder.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
     ) {
         Row(
             modifier = Modifier

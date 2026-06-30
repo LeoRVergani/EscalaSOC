@@ -140,7 +140,7 @@ fun SocCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = contentColor
@@ -227,7 +227,7 @@ fun ImportOptionCard(
     Surface(
         onClick = onClick,
         enabled = isAvailable,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = SocSurface,
         border = BorderStroke(1.dp, SocOutline.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth()

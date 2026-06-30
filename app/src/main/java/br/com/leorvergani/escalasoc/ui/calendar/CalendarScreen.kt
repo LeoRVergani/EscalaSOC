@@ -21,9 +21,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +82,7 @@ fun CalendarScreen() {
 @Composable
 private fun RealCalendarContent(result: ScaleParseResult) {
     var selectedDay by remember(result) { mutableStateOf(result.bestInitialSelectedDay()) }
+    var showLegend by remember { mutableStateOf(false) }
 
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -94,8 +98,13 @@ private fun RealCalendarContent(result: ScaleParseResult) {
 
     Spacer(Modifier.height(12.dp))
     PeriodCalendarView(days = result.days, selectedDay = selectedDay, onDayClick = { selectedDay = it })
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(12.dp))
+    LegendChip(onClick = { showLegend = true })
+    Spacer(Modifier.height(18.dp))
     selectedDay?.let { RealDayDetailCard(it) }
+    if (showLegend) {
+        LegendDialog(onDismiss = { showLegend = false })
+    }
 }
 
 @Composable
@@ -158,8 +167,6 @@ private fun PeriodCalendarView(
             }
         }
         HorizontalDivider(color = SocOutline.copy(alpha = 0.22f), thickness = 0.5.dp)
-        Spacer(Modifier.height(18.dp))
-        RealLegend()
     }
 }
 
@@ -188,7 +195,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
     val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
     SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = SocPrimary.copy(alpha = 0.08f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(18.dp).clip(CircleShape).background(color))
             }
             Spacer(Modifier.size(12.dp))
@@ -228,46 +235,66 @@ private fun RealDayDetailCard(day: ShiftDay) {
 }
 
 @Composable
-private fun RealLegend() {
-    val items = listOf(
-        ShiftLegendSpec(ShiftType.MADRUGADA, "Madrugada"),
-        ShiftLegendSpec(ShiftType.MANHA, "Manhã"),
-        ShiftLegendSpec(ShiftType.TARDE, "Tarde"),
-        ShiftLegendSpec(ShiftType.NOITE, "Noite"),
-        ShiftLegendSpec(ShiftType.FOLGA, "Folga"),
-        ShiftLegendSpec(ShiftType.FERIAS, "Férias"),
-        ShiftLegendSpec(ShiftType.BH, "BH"),
-        ShiftLegendSpec(ShiftType.AFASTAMENTO, "Afast."),
-        ShiftLegendSpec(ShiftType.INCONSISTENCIA, "Incons.")
-    )
-    ShiftLegendCard(items = items)
+private fun LegendChip(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = SocPrimary.copy(alpha = 0.10f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SocPrimary.copy(alpha = 0.28f))
+    ) {
+        Text(
+            text = "Ver legenda",
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = SocPrimary,
+            fontWeight = FontWeight.Bold
+        )
+    }
 }
 
 @Composable
-private fun ShiftLegendCard(items: List<ShiftLegendSpec>) {
-    SocCard(borderColor = SocOutline.copy(alpha = 0.28f), containerColor = SocPrimary.copy(alpha = 0.05f)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Legenda", style = MaterialTheme.typography.titleSmall, color = SocOnSurface, fontWeight = FontWeight.Bold)
-            Text("Toque no dia para ver horários", style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
+private fun LegendDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Fechar", color = SocPrimary) }
+        },
+        title = {
+            Text("Legenda", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            ShiftLegendGrid(items = legendItems())
+        },
+        containerColor = br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated,
+        shape = RoundedCornerShape(20.dp)
+    )
+}
+
+private fun legendItems() = listOf(
+    ShiftLegendSpec(ShiftType.MADRUGADA, "Madrugada"),
+    ShiftLegendSpec(ShiftType.MANHA, "Manhã"),
+    ShiftLegendSpec(ShiftType.TARDE, "Tarde"),
+    ShiftLegendSpec(ShiftType.NOITE, "Noite"),
+    ShiftLegendSpec(ShiftType.FOLGA, "Folga"),
+    ShiftLegendSpec(ShiftType.FERIAS, "Férias"),
+    ShiftLegendSpec(ShiftType.BH, "BH"),
+    ShiftLegendSpec(ShiftType.AFASTAMENTO, "Afast."),
+    ShiftLegendSpec(ShiftType.INCONSISTENCIA, "Incons.")
+)
+
+@Composable
+private fun ShiftLegendGrid(items: List<ShiftLegendSpec>) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth >= 420.dp -> 4
+            maxWidth >= 300.dp -> 3
+            else -> 2
         }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth < 340.dp) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    items(items) { item -> ShiftLegendItem(item = item, modifier = Modifier.width(88.dp)) }
-                }
-            } else {
-                val columns = when {
-                    maxWidth > 540.dp -> 4
-                    maxWidth > 380.dp -> 3
-                    else -> 2
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items.chunked(columns).forEach { rowItems ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            rowItems.forEach { item -> ShiftLegendItem(item = item, modifier = Modifier.weight(1f)) }
-                            repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.chunked(columns).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    rowItems.forEach { item -> ShiftLegendItem(item = item, modifier = Modifier.weight(1f)) }
+                    repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -277,13 +304,9 @@ private fun ShiftLegendCard(items: List<ShiftLegendSpec>) {
 @Composable
 private fun ShiftLegendItem(item: ShiftLegendSpec, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(shiftColor(item.type).copy(alpha = 0.12f))
-            .border(1.dp, shiftColor(item.type).copy(alpha = 0.24f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+        modifier = modifier.padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(shiftColor(item.type)))
         Text(item.label, style = MaterialTheme.typography.labelSmall, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)

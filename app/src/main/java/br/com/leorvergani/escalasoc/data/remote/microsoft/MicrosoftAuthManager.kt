@@ -43,6 +43,8 @@ class MicrosoftAuthManager(private val activity: Activity) {
     }
 
     suspend fun signIn(): MicrosoftAccountInfo {
+        val app = ensureApplication()
+        currentMsalAccount(app)?.let { return it.toInfo() }
         val result = acquireTokenInteractive()
         return result.account.toInfo()
     }

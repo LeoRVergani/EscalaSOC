@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,16 +112,13 @@ fun ImportScaleScreen() {
     var fileExtension by rememberSaveable { mutableStateOf(ScaleSession.fileExtension.orEmpty()) }
     var parseResult by remember { mutableStateOf<ScaleParseResult?>(ScaleSession.lastParseResult) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-
+    fun importSelectedUri(uri: Uri, successMessage: String? = null, onSuccessMessage: ((String) -> Unit)? = null) {
         localState = LocalImportState.Loading.name
         errorMessage = ""
-        selectedTechnician = ""
+        val preferredCollaborator = ScaleSession.selectedCollaborator ?: selectedTechnician.takeIf { it.isNotBlank() }
         parseResult = null
         scope.launch {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             when (val result = repository.importLocalFile(uri)) {
                 is ImportResult.Success -> {
                     fileName = result.file.fileName
@@ -132,7 +130,7 @@ fun ImportScaleScreen() {
                         file = File(result.file.cachePath),
                         fileName = result.file.fileName,
                         extension = result.file.extension,
-                        selectedCollaborator = null
+                        selectedCollaborator = preferredCollaborator
                     )
                     selectedTechnician = parsed.selectedCollaborator.orEmpty()
                     val saved = coordinator.saveImportedScale(
@@ -143,12 +141,33 @@ fun ImportScaleScreen() {
                     )
                     parseResult = ScaleSession.lastParseResult ?: parsed
                     cachePath = saved.persistedFilePath
+                    successMessage?.let { onSuccessMessage?.invoke(it) }
                 }
                 is ImportResult.Failure -> {
                     errorMessage = result.message
                     localState = LocalImportState.Error.name
+                    onSuccessMessage?.invoke(result.message)
                 }
             }
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) importSelectedUri(uri)
+    }
+
+    var oneDriveMessage by rememberSaveable { mutableStateOf("") }
+    val oneDriveFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            importSelectedUri(
+                uri = uri,
+                successMessage = "Escala importada pelo seletor de arquivos com sucesso.",
+                onSuccessMessage = { oneDriveMessage = it }
+            )
         }
     }
 
@@ -197,6 +216,11 @@ fun ImportScaleScreen() {
             OneDriveSharePointCard(
                 activity = activity,
                 coordinator = coordinator,
+                manualImportMessage = oneDriveMessage,
+                onChooseFile = {
+                    oneDriveMessage = ""
+                    oneDriveFilePickerLauncher.launch(scaleMimeTypes)
+                },
                 onDownloaded = { downloaded ->
                     parseResult = downloaded
                     localState = LocalImportState.Success.name
@@ -235,7 +259,7 @@ private fun LocalFileCard(
     Surface(
         onClick = onClick,
         enabled = state != LocalImportState.Loading,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = SocSurface,
         border = BorderStroke(1.dp, accent.copy(alpha = if (state == LocalImportState.Idle) 0.35f else 0.50f)),
         modifier = Modifier.fillMaxWidth()
@@ -376,6 +400,8 @@ private fun OfficialTemplateCard() {
 private fun OneDriveSharePointCard(
     activity: Activity?,
     coordinator: ScaleSessionCoordinator,
+    manualImportMessage: String,
+    onChooseFile: () -> Unit,
     onDownloaded: (ScaleParseResult) -> Unit
 ) {
     val context = LocalContext.current
@@ -388,6 +414,19 @@ private fun OneDriveSharePointCard(
     var message by rememberSaveable { mutableStateOf("") }
     val configured = authManager?.isConfigured == true
 
+    LaunchedEffect(authManager, configured) {
+        val manager = authManager ?: return@LaunchedEffect
+        if (!manager.isConfigured) return@LaunchedEffect
+        loading = true
+        runCatching { manager.currentAccount() }
+            .onSuccess { current ->
+                account = current
+                if (current != null) message = ""
+            }
+            .onFailure { message = it.message ?: "Não foi possível verificar a conta Microsoft." }
+        loading = false
+    }
+
     SocCard(borderColor = SocPrimary.copy(alpha = 0.32f), containerColor = SocSurface.copy(alpha = 0.86f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
@@ -399,7 +438,10 @@ private fun OneDriveSharePointCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text("OneDrive / SharePoint", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
                 Text(
-                    if (configured) "Entre com sua conta corporativa para localizar a escala automaticamente." else "Configure client_id e redirect_uri para ativar o OneDrive.",
+                    when {
+                        account != null -> "Conectado. Escolha manualmente o arquivo XLS/XLSX da escala pelo OneDrive, SharePoint ou armazenamento do celular."
+                        else -> "Escolha manualmente o arquivo XLS/XLSX da escala pelo OneDrive, SharePoint ou armazenamento do celular."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = SocOnSurfaceVariant
                 )
@@ -408,20 +450,26 @@ private fun OneDriveSharePointCard(
         }
 
         if (!configured) {
-            Text("Redirect Android: msauth://br.com.leorvergani.escalasoc/<SIGNATURE_HASH>", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            return@SocCard
+            Text("Busca automática Microsoft ainda não configurada. A escolha manual funciona pelo seletor do Android.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
 
         account?.let { currentAccount ->
-            SuccessStatusPill(text = currentAccount.label.ifBlank { "Conta Microsoft conectada" }, color = ShiftFolga)
+            val accountLabel = currentAccount.label.ifBlank { "Conta Microsoft" }
+            SuccessStatusPill(text = "Conectado: $accountLabel", color = ShiftFolga)
         }
 
-        if (message.isNotBlank()) {
-            Text(message, color = if (message.contains("sucesso", ignoreCase = true)) ShiftFolga else AlertWarning, style = MaterialTheme.typography.bodySmall)
+        val visibleMessage = manualImportMessage.ifBlank { message }
+        if (visibleMessage.isNotBlank()) {
+            Text(visibleMessage, color = if (visibleMessage.contains("sucesso", ignoreCase = true)) ShiftFolga else AlertWarning, style = MaterialTheme.typography.bodySmall)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            if (account == null) {
+            TextButton(
+                enabled = !loading,
+                onClick = onChooseFile
+            ) { Text("Escolher arquivo", color = SocPrimary, fontWeight = FontWeight.Bold) }
+
+            if (configured && account == null) {
                 TextButton(
                     enabled = !loading && activity != null,
                     onClick = {
@@ -429,14 +477,21 @@ private fun OneDriveSharePointCard(
                         loading = true
                         message = ""
                         scope.launch {
-                            runCatching { manager.signIn() }
-                                .onSuccess { account = it }
+                            runCatching {
+                                manager.currentAccount() ?: manager.signIn()
+                            }
+                                .onSuccess {
+                                    account = it
+                                    message = ""
+                                }
                                 .onFailure { message = it.message ?: "Não foi possível conectar à Microsoft." }
                             loading = false
                         }
                     }
                 ) { Text("Conectar Microsoft", color = SocPrimary) }
-            } else {
+            }
+
+            if (account != null) {
                 TextButton(
                     enabled = !loading,
                     onClick = {
@@ -450,9 +505,9 @@ private fun OneDriveSharePointCard(
                             }.onSuccess { found ->
                                 files = found
                                 message = if (found.isEmpty()) {
-                                    "Arquivo não encontrado no OneDrive pessoal. Pode estar em SharePoint/biblioteca compartilhada."
+                                    "Nenhuma escala encontrada no OneDrive pessoal. O arquivo pode estar em SharePoint ou biblioteca compartilhada."
                                 } else "${found.size} arquivo(s) encontrado(s)."
-                            }.onFailure { message = it.message ?: "Falha ao procurar escalas." }
+                            }.onFailure { message = "Busca automática indisponível. Use Escolher arquivo para importar pelo OneDrive." }
                             loading = false
                         }
                     }

@@ -1,15 +1,17 @@
 {
-  "client_id": "COLOQUE_SEU_CLIENT_ID_AQUI",
+  "client_id": "e5b5154d-e65e-4605-b221-73d7ee570580",
   "authorization_user_agent": "DEFAULT",
-  "redirect_uri": "COLOQUE_SUA_REDIRECT_URI_AQUI",
+  "redirect_uri": "msauth://br.com.leorvergani.escalasoc/aDuyoaLJmW%2Fmi8%2FVgLwsvRkuxQQ%3D",
   "account_mode": "SINGLE",
   "broker_redirect_uri_registered": false,
   "authorities": [
     {
       "type": "AAD",
       "audience": {
-        "type": "AzureADandPersonalMicrosoftAccount"
-      }
+        "type": "AzureADMyOrg",
+        "tenant_id": "d2d23346-e737-4cac-96ec-fb25e7889f01"
+      },
+      "default": true
     }
   ]
 }

@@ -130,7 +130,7 @@ private fun DemoAlertsEmptyState() {
 @Composable
 private fun AlertsHero(result: ScaleParseResult, alerts: List<ShiftAlert>) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = Color.Transparent,
         border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.34f)),
         modifier = Modifier.fillMaxWidth()
@@ -191,7 +191,7 @@ private fun AlertSummaryRow(alerts: List<ShiftAlert>) {
 @Composable
 private fun AlertSummaryCard(item: SummarySpec, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.clip(RoundedCornerShape(18.dp)).background(SocSurfaceElevated.copy(alpha = 0.90f)).border(1.dp, item.color.copy(alpha = 0.32f), RoundedCornerShape(18.dp)).padding(12.dp),
+        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(SocSurfaceElevated.copy(alpha = 0.90f)).border(1.dp, item.color.copy(alpha = 0.32f), RoundedCornerShape(14.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(modifier = Modifier.size(30.dp).clip(CircleShape).background(item.color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {

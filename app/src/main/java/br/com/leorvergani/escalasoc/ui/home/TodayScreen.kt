@@ -133,7 +133,7 @@ private fun NextTurnHeroCard(
     }
     val accent = day?.let { shiftColor(it.type) } ?: SocPrimary
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = Color.Transparent,
         border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.38f)),
         modifier = Modifier.fillMaxWidth()
@@ -168,8 +168,10 @@ private fun NextTurnHeroCard(
                             Text(day.timeLabel, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text("Técnico: ${result.selectedCollaborator.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    HeroWeatherLine(weather = weather)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Técnico: ${result.selectedCollaborator.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        HeroWeatherChip(weather = weather)
+                    }
                     HeroTeamLine(day = day)
                     if (outOfPeriod) {
                         Text(
@@ -182,6 +184,43 @@ private fun NextTurnHeroCard(
             }
         }
     }
+}
+
+@Composable
+private fun HeroWeatherChip(weather: WeatherForecastResult?) {
+    val text = when (weather) {
+        null -> "Carregando previsão"
+        is WeatherForecastResult.Available -> {
+            val forecast = weather.forecast
+            val min = forecast.minTemperatureC?.let { "${it}°" } ?: "--"
+            val max = forecast.maxTemperatureC?.let { "${it}°" } ?: "--"
+            val rain = forecast.precipitationProbability?.takeIf { it > 0 }?.let { " ${it}%" }.orEmpty()
+            "${forecast.weatherLabel()}$rain • $min/$max"
+        }
+        WeatherForecastResult.Unavailable -> "Previsão offline"
+    }
+    val icon = (weather as? WeatherForecastResult.Available)?.forecast?.icon ?: "--"
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.13f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(icon, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun br.com.leorvergani.escalasoc.data.weather.WeatherForecast.weatherLabel(): String = when (weatherCode) {
+    0 -> "Sol"
+    1, 2, 3 -> "Parcial"
+    in 45..48 -> "Névoa"
+    in 51..67, in 80..82 -> "Chuva"
+    in 71..77, in 85..86 -> "Frio"
+    in 95..99 -> "Temporal"
+    else -> if ((precipitationProbability ?: 0) >= 50) "Chuva" else "Tempo"
 }
 
 @Composable
@@ -246,7 +285,6 @@ private fun QuickEventsCard(
 ) {
     SocCard(borderColor = SocOutline.copy(alpha = 0.38f), containerColor = SocSurface.copy(alpha = 0.84f)) {
         Text("Eventos da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-        EventLine("Hoje", todayShift)
         EventLine("Próximo turno", nextShift)
         EventLine("Próxima folga", nextRest)
         Text("Dias seguidos reais: $consecutive", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
@@ -272,19 +310,27 @@ private fun EventLine(label: String, day: ShiftDay?) {
 
 @Composable
 private fun NextPauseCard(nextShift: ShiftDay?, pauseReminder: br.com.leorvergani.escalasoc.data.notifications.PauseReminder) {
-    SocCard(borderColor = SocTertiary.copy(alpha = 0.30f), containerColor = SocSurface.copy(alpha = 0.82f)) {
-        Text("Pausas do próximo turno", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
-        val pause = nextShift?.let { pauseReminder.scheduleFor(it) }
-        if (pause == null) {
-            Text("Nenhuma pausa programada", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-        } else {
-            Text("${pause.reminder.label}: ${pause.reminder.offsetLabel()}", style = MaterialTheme.typography.bodyMedium, color = SocOnSurface)
-            Text(
-                "Próxima pausa: ${pause.start.format(TimeFormatter)} - ${pause.end.format(TimeFormatter)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = SocTertiary,
-                fontWeight = FontWeight.SemiBold
-            )
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SocSurface.copy(alpha = 0.82f),
+        border = BorderStroke(1.dp, SocTertiary.copy(alpha = 0.30f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Pausas do próximo turno", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+            val pause = nextShift?.let { pauseReminder.scheduleFor(it) }
+            if (pause == null) {
+                Text("Nenhuma pausa programada", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+            } else {
+                Text(pause.reminder.label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurface, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${pause.start.format(TimeFormatter)} - ${pause.end.format(TimeFormatter)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SocTertiary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(pause.reminder.offsetLabel(), style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+            }
         }
     }
 }
@@ -355,9 +401,9 @@ private data class SummaryMetricSpec(val label: String, val value: String, val i
 private fun SummaryMetric(label: String, value: String, icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(SocSurfaceElevated.copy(alpha = 0.90f))
-            .border(1.dp, color.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
+            .border(1.dp, color.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -373,7 +419,7 @@ private fun SummaryMetric(label: String, value: String, icon: ImageVector, color
 @Composable
 private fun SafetyCard() {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = SocSurfaceElevated.copy(alpha = 0.86f),
         border = BorderStroke(1.dp, SocTertiary.copy(alpha = 0.30f)),
         modifier = Modifier.fillMaxWidth()
