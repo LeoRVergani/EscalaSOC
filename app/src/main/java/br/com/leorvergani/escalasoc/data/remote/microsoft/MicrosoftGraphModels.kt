@@ -25,6 +25,11 @@ data class GraphDriveFile(
         get() = isFile && (name.endsWith(".xls", true) || name.endsWith(".xlsx", true))
 }
 
+data class OneDriveScaleSearchResult(
+    val files: List<GraphDriveFile>,
+    val message: String
+)
+
 sealed interface OneDriveConnectionState {
     data object NotConfigured : OneDriveConnectionState
     data object Disconnected : OneDriveConnectionState

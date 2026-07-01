@@ -143,7 +143,6 @@ class MicrosoftAuthManager(private val activity: Activity) {
     }
 
     companion object {
-        val DefaultScopes = arrayOf("User.Read", "Files.Read", "offline_access")
-        val ExtendedSharePointScopes = arrayOf("Files.Read.All", "Sites.Read.All")
+        val DefaultScopes = arrayOf("User.Read", "Files.Read")
     }
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
 import br.com.leorvergani.escalasoc.data.notifications.offsetLabel
 import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
@@ -206,7 +207,7 @@ private fun HeroWeatherChip(weather: WeatherForecastResult?) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(icon, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(icon, fontSize = 44.sp, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -7,7 +7,7 @@ class OneDriveScaleRepository(context: Context) {
     private val appContext = context.applicationContext
     private val graphClient = MicrosoftGraphClient()
 
-    fun search(accessToken: String): List<GraphDriveFile> = graphClient.searchScaleFiles(accessToken)
+    fun search(accessToken: String): OneDriveScaleSearchResult = graphClient.searchScaleFiles(accessToken)
 
     fun download(accessToken: String, file: GraphDriveFile): File {
         val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_")

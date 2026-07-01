@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -113,8 +114,13 @@ fun ImportScaleScreen() {
     var fileExtension by rememberSaveable { mutableStateOf(ScaleSession.fileExtension.orEmpty()) }
     var parseResult by remember { mutableStateOf<ScaleParseResult?>(ScaleSession.lastParseResult) }
 
-    fun importSelectedUri(uri: Uri, successMessage: String? = null, onSuccessMessage: ((String) -> Unit)? = null) {
-        localState = LocalImportState.Loading.name
+    fun importSelectedUri(
+        uri: Uri,
+        successMessage: String? = null,
+        showLocalError: Boolean = true,
+        onSuccessMessage: ((String) -> Unit)? = null
+    ) {
+        if (showLocalError) localState = LocalImportState.Loading.name
         errorMessage = ""
         val preferredCollaborator = ScaleSession.selectedCollaborator ?: selectedTechnician.takeIf { it.isNotBlank() }
         parseResult = null
@@ -126,13 +132,24 @@ fun ImportScaleScreen() {
                     fileSize = result.file.sizeBytes
                     cachePath = result.file.cachePath
                     fileExtension = result.file.extension
-                    localState = LocalImportState.Success.name
-                    val parsed = scaleParser.parse(
-                        file = File(result.file.cachePath),
-                        fileName = result.file.fileName,
-                        extension = result.file.extension,
-                        selectedCollaborator = preferredCollaborator
-                    )
+                    val parsed = runCatching {
+                        scaleParser.parse(
+                            file = File(result.file.cachePath),
+                            fileName = result.file.fileName,
+                            extension = result.file.extension,
+                            selectedCollaborator = preferredCollaborator
+                        )
+                    }.onFailure { error ->
+                        Log.e("EscalaSOCImport", "Exceção completa do parser para ${result.file.fileName}", error)
+                    }.getOrElse {
+                        val message = "Falha ao ler arquivo selecionado: ${result.file.fileName} (${result.file.sizeBytes} bytes). Verifique o Logcat: EscalaSOCImport."
+                        if (showLocalError) {
+                            errorMessage = message
+                            localState = LocalImportState.Error.name
+                        }
+                        onSuccessMessage?.invoke(message)
+                        return@launch
+                    }
                     selectedTechnician = parsed.selectedCollaborator.orEmpty()
                     val saved = coordinator.saveImportedScale(
                         sourceUri = uri,
@@ -140,13 +157,21 @@ fun ImportScaleScreen() {
                         originalFileName = result.file.fileName,
                         extension = result.file.extension
                     )
+                    Log.d(
+                        "EscalaSOCImport",
+                        "Arquivo persistido filesDirPath=${saved.persistedFilePath} size=${saved.sizeBytes} originalFileName=${saved.originalFileName}"
+                    )
                     parseResult = ScaleSession.lastParseResult ?: parsed
                     cachePath = saved.persistedFilePath
-                    successMessage?.let { onSuccessMessage?.invoke(it) }
+                    localState = LocalImportState.Success.name
+                    errorMessage = ""
+                    onSuccessMessage?.invoke(successMessage ?: "Escala importada com sucesso.")
                 }
                 is ImportResult.Failure -> {
-                    errorMessage = result.message
-                    localState = LocalImportState.Error.name
+                    if (showLocalError) {
+                        errorMessage = result.message
+                        localState = LocalImportState.Error.name
+                    }
                     onSuccessMessage?.invoke(result.message)
                 }
             }
@@ -167,6 +192,7 @@ fun ImportScaleScreen() {
             importSelectedUri(
                 uri = uri,
                 successMessage = "Escala importada pelo seletor de arquivos com sucesso.",
+                showLocalError = false,
                 onSuccessMessage = { oneDriveMessage = it }
             )
         }
@@ -225,6 +251,8 @@ fun ImportScaleScreen() {
                 onDownloaded = { downloaded ->
                     parseResult = downloaded
                     localState = LocalImportState.Success.name
+                    errorMessage = ""
+                    oneDriveMessage = ""
                     fileName = ScaleSession.originalFileName ?: downloaded.fileName
                     fileSize = ScaleSession.fileSizeBytes ?: 0L
                     cachePath = ScaleSession.persistedFilePath.orEmpty()
@@ -485,12 +513,13 @@ private fun OneDriveSharePointCard(
                             runCatching {
                                 val token = manager.accessToken()
                                 withContext(Dispatchers.IO) { oneDriveRepository.search(token) }
-                            }.onSuccess { found ->
-                                files = found
-                                message = if (found.isEmpty()) {
-                                    "Nenhuma escala encontrada no OneDrive pessoal. O arquivo pode estar em SharePoint ou biblioteca compartilhada."
-                                } else "${found.size} arquivo(s) encontrado(s)."
-                            }.onFailure { message = "Busca automática indisponível. Use Escolher arquivo para importar pelo OneDrive." }
+                            }.onSuccess { result ->
+                                files = result.files
+                                message = result.message
+                            }.onFailure { error ->
+                                files = emptyList()
+                                message = error.message ?: "Busca automática indisponível. Use Escolher arquivo para importar pelo OneDrive."
+                            }
                             loading = false
                         }
                     }
@@ -525,16 +554,24 @@ private fun OneDriveSharePointCard(
                         runCatching {
                             val token = manager.accessToken()
                             val downloaded = withContext(Dispatchers.IO) { oneDriveRepository.download(token, file) }
-                            coordinator.saveDownloadedScale(
+                            val parsed = coordinator.saveDownloadedScale(
                                 downloadedFile = downloaded,
                                 originalFileName = file.name,
                                 extension = file.extension,
                                 preferredCollaborator = ScaleSession.selectedCollaborator
                             )
+                            if (parsed.errors.isNotEmpty()) {
+                                Log.e("EscalaSOCImport", "Parser retornou erros para arquivo baixado ${file.name}: ${parsed.errors.joinToString("; ")}")
+                                error("Arquivo baixado, mas não foi possível ler a planilha. Verifique se é o modelo oficial da Escala SOC.")
+                            }
+                            parsed
                         }.onSuccess { parsed ->
                             onDownloaded(parsed)
-                            message = "Escala baixada e analisada com sucesso."
-                        }.onFailure { message = it.message ?: "Falha ao baixar e processar a escala." }
+                            message = "Escala importada com sucesso do OneDrive/SharePoint."
+                        }.onFailure { error ->
+                            Log.e("EscalaSOCImport", "Falha ao baixar/processar arquivo ${file.name}", error)
+                            message = error.message ?: "Arquivo baixado, mas não foi possível ler a planilha. Verifique se é o modelo oficial da Escala SOC."
+                        }
                         loading = false
                     }
                 }

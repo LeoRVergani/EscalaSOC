@@ -1,5 +1,6 @@
 package br.com.leorvergani.escalasoc.data.parser
 
+import android.util.Log
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import org.apache.poi.hssf.usermodel.HSSFWorkbook
@@ -37,7 +38,8 @@ class ScaleWorkbookParser {
                     "xls" -> HSSFWorkbook(input)
                     "xlsx" -> try {
                         XSSFWorkbook(input)
-                    } catch (_: Throwable) {
+                    } catch (error: Throwable) {
+                        Log.e("EscalaSOCImport", "Exceção completa do parser XLSX para $fileName", error)
                         return errorResult(fileName, listOf("XLSX será suportado em próxima etapa."))
                     }
                     else -> return errorResult(fileName, listOf("Formato inválido. Selecione um arquivo .xls ou .xlsx."))
@@ -84,6 +86,7 @@ class ScaleWorkbookParser {
                 }
             }
         } catch (error: Throwable) {
+            Log.e("EscalaSOCImport", "Exceção completa do parser para $fileName", error)
             val detail = error.message?.let { ": $it" }.orEmpty()
             errorResult(fileName, listOf("Não foi possível processar a escala (${error::class.java.simpleName}$detail)."))
         }
