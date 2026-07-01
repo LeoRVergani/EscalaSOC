@@ -18,7 +18,8 @@ data class GraphDriveFile(
     val driveId: String?,
     val parentId: String?,
     val path: String?,
-    val isFile: Boolean
+    val isFile: Boolean,
+    val importSuccessMessage: String? = null
 ) {
     val extension: String get() = name.substringAfterLast('.', "xls")
     val isScaleWorkbook: Boolean

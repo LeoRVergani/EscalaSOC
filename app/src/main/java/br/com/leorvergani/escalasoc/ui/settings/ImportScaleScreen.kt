@@ -450,8 +450,8 @@ private fun OneDriveSharePointCard(
                 Text("OneDrive / SharePoint", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
                 Text(
                     when {
-                        account != null -> "Conectado. Escolha manualmente o arquivo XLS/XLSX da escala pelo OneDrive, SharePoint ou armazenamento do celular."
-                        else -> "Escolha manualmente o arquivo XLS/XLSX da escala pelo OneDrive, SharePoint ou armazenamento do celular."
+                        account != null -> "Para busca automática, mantenha a escala em OneDrive > Escala. Para a pasta compartilhada SOC, use Escolher arquivo."
+                        else -> "Para busca automática, mantenha a escala em OneDrive > Escala. Para a pasta compartilhada SOC, use Escolher arquivo."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = SocOnSurfaceVariant
@@ -495,7 +495,15 @@ private fun OneDriveSharePointCard(
                                     account = it
                                     message = ""
                                 }
-                                .onFailure { message = it.message ?: "Não foi possível conectar à Microsoft." }
+                                .onFailure { error ->
+                                    if (error.isAccountAlreadySignedIn()) {
+                                        val current = runCatching { manager.currentAccount() }.getOrNull()
+                                        account = current
+                                        message = if (current != null) "" else "Conecte sua conta Microsoft antes de procurar escalas."
+                                    } else {
+                                        message = error.message ?: "Não foi possível conectar à Microsoft."
+                                    }
+                                }
                             loading = false
                         }
                     }
@@ -511,14 +519,14 @@ private fun OneDriveSharePointCard(
                         message = ""
                         scope.launch {
                             runCatching {
-                                val token = manager.accessToken()
+                                val token = manager.getGraphAccessTokenForCurrentAccount()
                                 withContext(Dispatchers.IO) { oneDriveRepository.search(token) }
                             }.onSuccess { result ->
                                 files = result.files
                                 message = result.message
                             }.onFailure { error ->
                                 files = emptyList()
-                                message = error.message ?: "Busca automática indisponível. Use Escolher arquivo para importar pelo OneDrive."
+                                message = graphSearchErrorMessage(error)
                             }
                             loading = false
                         }
@@ -552,7 +560,7 @@ private fun OneDriveSharePointCard(
                     message = "Baixando ${file.name}..."
                     scope.launch {
                         runCatching {
-                            val token = manager.accessToken()
+                            val token = manager.getGraphAccessTokenForCurrentAccount()
                             val downloaded = withContext(Dispatchers.IO) { oneDriveRepository.download(token, file) }
                             val parsed = coordinator.saveDownloadedScale(
                                 downloadedFile = downloaded,
@@ -567,7 +575,7 @@ private fun OneDriveSharePointCard(
                             parsed
                         }.onSuccess { parsed ->
                             onDownloaded(parsed)
-                            message = "Escala importada com sucesso do OneDrive/SharePoint."
+                            message = file.importSuccessMessage ?: "Escala importada com sucesso do OneDrive/SharePoint."
                         }.onFailure { error ->
                             Log.e("EscalaSOCImport", "Falha ao baixar/processar arquivo ${file.name}", error)
                             message = error.message ?: "Arquivo baixado, mas não foi possível ler a planilha. Verifique se é o modelo oficial da Escala SOC."
@@ -608,6 +616,22 @@ private fun OneDriveFileRow(file: GraphDriveFile, suggested: Boolean, enabled: B
             }
         }
     }
+}
+
+private fun graphSearchErrorMessage(error: Throwable): String {
+    val message = error.message.orEmpty()
+    val normalized = message.lowercase()
+    return when {
+        normalized.contains("conta microsoft não conectada") -> "Conecte sua conta Microsoft antes de procurar escalas."
+        error.isAccountAlreadySignedIn() -> "Permissão adicional necessária para acessar o SharePoint. Entre novamente e aceite as permissões."
+        normalized.contains("consent") || normalized.contains("interaction") || normalized.contains("scope") -> "Permissão adicional necessária para acessar o SharePoint. Entre novamente e aceite as permissões."
+        normalized.contains("403") || normalized.contains("forbidden") -> "Sem permissão para acessar o SharePoint oficial. Verifique se sua conta está no canal privado Escalas ou solicite aprovação do administrador."
+        else -> message.ifBlank { "Busca automática indisponível. Use Escolher arquivo para importar pelo OneDrive." }
+    }
+}
+
+private fun Throwable.isAccountAlreadySignedIn(): Boolean {
+    return message.orEmpty().contains("account is already signed in", ignoreCase = true)
 }
 
 private fun formatGraphDate(file: GraphDriveFile): String {

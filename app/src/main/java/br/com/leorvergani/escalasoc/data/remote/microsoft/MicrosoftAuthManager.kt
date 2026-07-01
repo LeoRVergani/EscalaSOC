@@ -49,13 +49,51 @@ class MicrosoftAuthManager(private val activity: Activity) {
         return result.account.toInfo()
     }
 
-    suspend fun accessToken(): String {
+    suspend fun accessToken(): String = getGraphAccessTokenForCurrentAccount()
+
+    suspend fun getGraphAccessTokenForCurrentAccount(): String {
         val app = ensureApplication()
-        val account = currentMsalAccount(app) ?: return acquireTokenInteractive().accessToken
+        val account = currentMsalAccount(app)
+            ?: throw IllegalStateException(NotConnectedMessage)
+
+        return runCatching { acquireTokenSilent(app, account).accessToken }
+            .getOrElse { error ->
+                if (error.requiresInteractiveConsent()) {
+                    acquireTokenInteractiveForCurrentAccount(app).accessToken
+                } else {
+                    throw error
+                }
+            }
+    }
+
+    private suspend fun acquireTokenSilent(
+        app: ISingleAccountPublicClientApplication,
+        account: IAccount
+    ): IAuthenticationResult {
         return suspendCancellableCoroutine { continuation ->
             app.acquireTokenSilentAsync(DefaultScopes, account.authority, object : AuthenticationCallback {
                 override fun onSuccess(authenticationResult: IAuthenticationResult) {
-                    continuation.resume(authenticationResult.accessToken)
+                    continuation.resume(authenticationResult)
+                }
+
+                override fun onError(exception: MsalException) {
+                    if (continuation.isActive) continuation.resumeWithException(exception)
+                }
+
+                override fun onCancel() {
+                    if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Login cancelado."))
+                }
+            })
+        }
+    }
+
+    private suspend fun acquireTokenInteractiveForCurrentAccount(
+        app: ISingleAccountPublicClientApplication
+    ): IAuthenticationResult {
+        return suspendCancellableCoroutine { continuation ->
+            app.acquireToken(activity, DefaultScopes, object : AuthenticationCallback {
+                override fun onSuccess(authenticationResult: IAuthenticationResult) {
+                    continuation.resume(authenticationResult)
                 }
 
                 override fun onError(exception: MsalException) {
@@ -138,11 +176,21 @@ class MicrosoftAuthManager(private val activity: Activity) {
         }
     }
 
+    private fun Throwable.requiresInteractiveConsent(): Boolean {
+        val message = message.orEmpty().lowercase()
+        return this is MsalException ||
+            message.contains("consent") ||
+            message.contains("interaction") ||
+            message.contains("scope") ||
+            message.contains("token")
+    }
+
     private fun IAccount.toInfo(): MicrosoftAccountInfo {
         return MicrosoftAccountInfo(displayName = claims?.get("name") as? String, username = username)
     }
 
     companion object {
-        val DefaultScopes = arrayOf("User.Read", "Files.Read")
+        const val NotConnectedMessage = "Conta Microsoft não conectada. Toque em Conectar Microsoft."
+        val DefaultScopes = arrayOf("User.Read", "Files.Read.All", "Sites.Read.All")
     }
 }
