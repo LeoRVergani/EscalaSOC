@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -94,7 +93,6 @@ fun TodayScreen() {
         } else {
             RealDashboard(parseResult)
         }
-        SafetyCard()
     }
 }
 
@@ -115,8 +113,7 @@ private fun RealDashboard(result: ScaleParseResult) {
     val (weekDays, weekOutOfPeriod) = weekSummaryDaysFor(result, today)
     NextTurnHeroCard(day = nextShift ?: todayShift, result = result, outOfPeriod = !inPeriod)
     WeekSummaryCard(days = weekDays, demo = false, outOfPeriod = weekOutOfPeriod)
-    QuickEventsCard(todayShift = todayShift, nextShift = nextShift, nextRest = nextRest, consecutive = consecutive)
-    NextPauseCard(nextShift = nextShift, pauseReminder = pauseReminder)
+    QuickEventsCard(nextShift = nextShift, nextRest = nextRest, consecutive = consecutive, pauseReminder = pauseReminder)
     ObservationsCard(day = listOf(nextShift, todayShift).firstOrNull { !it?.notes.isNullOrBlank() })
     RealPeriodSummary(result)
 }
@@ -276,15 +273,23 @@ private fun NocHeroTexture() {
 
 @Composable
 private fun QuickEventsCard(
-    todayShift: ShiftDay?,
     nextShift: ShiftDay?,
     nextRest: ShiftDay?,
-    consecutive: Int
+    consecutive: Int,
+    pauseReminder: br.com.leorvergani.escalasoc.data.notifications.PauseReminder
 ) {
+    val pause = nextShift?.let { pauseReminder.scheduleFor(it) }
     SocCard(borderColor = SocOutline.copy(alpha = 0.38f), containerColor = SocSurface.copy(alpha = 0.84f)) {
         Text("Eventos da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
         EventLine("Próximo turno", nextShift)
         EventLine("Próxima folga", nextRest)
+        pause?.let {
+            CompactInfoLine(
+                label = "Pausa",
+                value = "${it.start.format(TimeFormatter)} - ${it.end.format(TimeFormatter)} • ${it.reminder.offsetLabel()}",
+                color = SocTertiary
+            )
+        }
         Text("Dias seguidos reais: $consecutive", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
     }
 }
@@ -305,33 +310,22 @@ private fun EventLine(label: String, day: ShiftDay?) {
     }
 }
 
-
 @Composable
-private fun NextPauseCard(nextShift: ShiftDay?, pauseReminder: br.com.leorvergani.escalasoc.data.notifications.PauseReminder) {
-    Surface(
-        shape = PremiumShapes.cardMedium,
-        color = SocSurface.copy(alpha = 0.82f),
-        border = BorderStroke(1.dp, SocTertiary.copy(alpha = 0.30f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Pausas do próximo turno", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
-            val pause = nextShift?.let { pauseReminder.scheduleFor(it) }
-            if (pause == null) {
-                Text("Nenhuma pausa programada", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-            } else {
-                Text(pause.reminder.label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurface, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "${pause.start.format(TimeFormatter)} - ${pause.end.format(TimeFormatter)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SocTertiary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(pause.reminder.offsetLabel(), style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-            }
-        }
+private fun CompactInfoLine(label: String, value: String, color: Color) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant, modifier = Modifier.weight(0.42f))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = color,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.58f)
+        )
     }
 }
+
 
 @Composable
 private fun ObservationsCard(day: ShiftDay?) {
@@ -411,31 +405,6 @@ private fun SummaryMetric(label: String, value: String, icon: ImageVector, color
         Text(value, style = MaterialTheme.typography.titleLarge, color = SocOnSurface, fontWeight = FontWeight.Black)
         Text(label, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
         Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp)).background(color))
-    }
-}
-
-@Composable
-private fun SafetyCard() {
-    Surface(
-        shape = PremiumShapes.cardMedium,
-        color = SocSurfaceElevated.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, SocTertiary.copy(alpha = 0.30f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(44.dp).clip(PremiumShapes.cardSmall).background(SocTertiary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Security, contentDescription = null, tint = SocTertiary)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Mantenha-se seguro", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
-                Text("Fique atento aos alertas e siga as políticas de segurança.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-            }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocOnSurfaceVariant)
-        }
     }
 }
 

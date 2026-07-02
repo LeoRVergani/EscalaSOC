@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -149,12 +150,13 @@ private fun DayCell(
                 ),
                 color = if (isSelected) SocOnPrimary else SocOnSurface
             )
-            if (shiftDay != null && shiftDay.type != ShiftType.FOLGA) {
-                Spacer(Modifier.height(4.dp))
+            if (shiftDay != null) {
+                Spacer(Modifier.height(5.dp))
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
+                        .width(24.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(99.dp))
                         .background(if (isSelected) SocOnPrimary else shiftColor(shiftDay.type))
                 )
             }

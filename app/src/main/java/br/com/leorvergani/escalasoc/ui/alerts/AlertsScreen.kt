@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CheckCircle
@@ -28,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,10 +56,8 @@ import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
 import br.com.leorvergani.escalasoc.ui.theme.AlertInfo
 import br.com.leorvergani.escalasoc.ui.theme.AlertWarning
-import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
-import br.com.leorvergani.escalasoc.ui.theme.SocOutline
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
@@ -77,7 +75,6 @@ fun AlertsScreen() {
         hasSixByOneExceeded && alert.title.contains("6x1", ignoreCase = true) && alert.severity == ShiftAlert.Severity.INFO
     }
     var selectedFilter by rememberSaveable { mutableStateOf(AlertFilter.TODOS.name) }
-    var showCriteria by rememberSaveable { mutableStateOf(false) }
     val filter = AlertFilter.valueOf(selectedFilter)
     val filteredAlerts = alerts.filter { alert -> filter.matches(alert) }
 
@@ -91,7 +88,6 @@ fun AlertsScreen() {
 
         AlertsHero(result = result, alerts = alerts)
         AlertSummaryRow(alerts = alerts)
-        SeverityCriteriaCard(expanded = showCriteria, onToggle = { showCriteria = !showCriteria })
         AlertFilterRow(selected = filter, onSelect = { selectedFilter = it.name })
 
         if (filteredAlerts.isEmpty()) {
@@ -204,37 +200,6 @@ private fun AlertSummaryCard(item: SummarySpec, modifier: Modifier = Modifier) {
 
 
 @Composable
-private fun SeverityCriteriaCard(expanded: Boolean, onToggle: () -> Unit) {
-    SocCard(borderColor = SocOutline.copy(alpha = 0.34f), containerColor = SocSurface.copy(alpha = 0.82f)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Como os alertas são classificados", color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("Critérios usados para priorizar a escala real.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = onToggle) {
-                Text(if (expanded) "Ocultar" else "Ver critérios", color = SocPrimary, style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        if (expanded) {
-            CriteriaLine("Crítico", AlertCritical, "Descanso < 11h, 6x1 excedida ou inconsistência grave.")
-            CriteriaLine("Atenção", AlertWarning, "Alteração de escala, observação relevante, BH/HE para revisar ou arquivo antigo.")
-            CriteriaLine("Info", AlertInfo, "Escala carregada, fonte da escala, regra dentro do limite ou técnico selecionado.")
-        }
-    }
-}
-
-@Composable
-private fun CriteriaLine(label: String, color: Color, text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color).padding(top = 2.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Text(text, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
 private fun AlertFilterRow(selected: AlertFilter, onSelect: (AlertFilter) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(AlertFilter.entries) { filter ->
@@ -260,21 +225,29 @@ private fun AlertFilterRow(selected: AlertFilter, onSelect: (AlertFilter) -> Uni
 @Composable
 private fun PremiumAlertCard(alert: ShiftAlert, result: ScaleParseResult) {
     val color = alertColor(alert.severity)
-    SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = SocSurface.copy(alpha = 0.88f)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)).border(1.dp, color.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(alertIcon(alert.severity), contentDescription = null, tint = color, modifier = Modifier.size(21.dp))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                    Text(alert.title, color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.size(8.dp))
-                    SeverityBadge(alert.severity)
+    Surface(
+        shape = PremiumShapes.cardMedium,
+        color = SocSurface.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.32f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            Box(modifier = Modifier.width(7.dp).fillMaxHeight().background(color))
+            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)).border(1.dp, color.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(alertIcon(alert.severity), contentDescription = null, tint = color, modifier = Modifier.size(21.dp))
                 }
-                Text(formatAlertMessage(alert), color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                AlertContextLine(alert = alert, result = result)
-                alert.date?.let { date ->
-                    Text(date.format(AlertDateFormatter), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                        Text(alert.title, color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.size(8.dp))
+                        SeverityBadge(alert.severity)
+                    }
+                    Text(formatAlertMessage(alert), color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    AlertContextLine(alert = alert, result = result)
+                    alert.date?.let { date ->
+                        Text(date.format(AlertDateFormatter), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

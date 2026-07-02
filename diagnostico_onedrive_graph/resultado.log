@@ -1,0 +1,27 @@
+== Diagnóstico OneDrive/SharePoint compartilhado ==
+
+1) Teste direto sem autenticação
+URL mascarada: https://icipr-my.sharepoint.com/shared?QUERY_MASCARADA
+HTTP: 401
+Content-Type: text/plain; charset=utf-8
+Tamanho: 0 bytes
+Final URL mascarada: https://icipr-my.sharepoint.com/shared?QUERY_MASCARADA
+
+Prévia da resposta direta:
+
+
+
+2) ShareId gerado para Microsoft Graph
+u!aHR0cHM6Ly9pY2lwci1teS5zaGFyZXBvaW50LmNvbS9zaGFyZWQ_bGlzdHVybD1odHRwcyUzQSUyRi...
+
+3) Teste Microsoft Graph: /shares/{shareId}/driveItem
+HTTP: 401
+Content-Type: application/json
+Tamanho: 518 bytes
+Resposta:
+{"error":{"code":"InvalidAuthenticationToken","message":"IDX14100: JWT is not well formed, there are no dots (.).\nThe token needs to be in JWS or JWE Compact Serialization Format. (JWS): 'EncodedHeader.EncodedPayload.EncodedSignature'. (JWE): 'EncodedProtectedHeader.EncodedEncryptedKey.EncodedInitializationVector.EncodedCiphertext.EncodedAuthenticationTag'.","innerError":{"date":"2026-07-01T23:40:08","request-id":"2c6a67c1-e1f3-474a-8f8c-e1d10c563855","client-request-id":"2c6a67c1-e1f3-474a-8f8c-e1d10c563855"}}}
+
+Interpretação provável:
+- 401: token inválido/expirado/ausente.
+- 403: falta permissão/scope/admin consent/acesso à pasta.
+- 404: link não resolve para esse usuário/token.

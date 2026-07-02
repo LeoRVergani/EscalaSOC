@@ -49,18 +49,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.data.cloud.DropboxScaleRepository
 import br.com.leorvergani.escalasoc.data.importer.FileImportRepository
 import br.com.leorvergani.escalasoc.data.importer.ImportResult
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
-import br.com.leorvergani.escalasoc.data.remote.microsoft.GraphDriveFile
-import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAccountInfo
-import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAuthManager
-import br.com.leorvergani.escalasoc.data.remote.microsoft.OneDriveScaleRepository
 import br.com.leorvergani.escalasoc.data.parser.ScaleWorkbookParser
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
@@ -103,8 +99,6 @@ fun ImportScaleScreen() {
     val repository = remember(context) { FileImportRepository(context.applicationContext) }
     val scaleParser = remember { ScaleWorkbookParser() }
     val coordinator = remember(context) { ScaleSessionCoordinator(context) }
-    val activity = context.findActivity()
-
     var localState by rememberSaveable { mutableStateOf(if (ScaleSession.lastParseResult != null) LocalImportState.Success.name else LocalImportState.Idle.name) }
     var fileName by rememberSaveable { mutableStateOf(ScaleSession.originalFileName.orEmpty()) }
     var fileSize by rememberSaveable { mutableStateOf(ScaleSession.fileSizeBytes ?: 0L) }
@@ -240,8 +234,7 @@ fun ImportScaleScreen() {
             }
 
             Spacer(Modifier.height(16.dp))
-            OneDriveSharePointCard(
-                activity = activity,
+            CloudFileCard(
                 coordinator = coordinator,
                 manualImportMessage = oneDriveMessage,
                 onChooseFile = {
@@ -260,9 +253,6 @@ fun ImportScaleScreen() {
                     selectedTechnician = downloaded.selectedCollaborator.orEmpty()
                 }
             )
-
-            Spacer(Modifier.height(24.dp))
-            OfficialTemplateCard()
     }
 }
 
@@ -390,26 +380,7 @@ private fun DiagnosticLine(label: String, ok: Boolean) {
 }
 
 @Composable
-private fun OfficialTemplateCard() {
-    SocCard(containerColor = SocSurfaceElevated, borderColor = Color.Transparent) {
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Default.Info, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text("A importação deve seguir o modelo oficial da Escala SOC.", style = MaterialTheme.typography.bodyMedium, color = SocOnSurface)
-                Text("Nesta etapa o app seleciona, copia e processa a estrutura inicial da escala real.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
-                TextButton(onClick = {}, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("Baixar modelo", color = SocPrimary, style = MaterialTheme.typography.labelLarge)
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OneDriveSharePointCard(
-    activity: Activity?,
+private fun CloudFileCard(
     coordinator: ScaleSessionCoordinator,
     manualImportMessage: String,
     onChooseFile: () -> Unit,
@@ -417,26 +388,9 @@ private fun OneDriveSharePointCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val authManager = remember(activity) { activity?.let { MicrosoftAuthManager(it) } }
-    val oneDriveRepository = remember(context) { OneDriveScaleRepository(context.applicationContext) }
+    val dropboxRepository = remember(context) { DropboxScaleRepository(context.applicationContext) }
     var loading by rememberSaveable { mutableStateOf(false) }
-    var account by remember { mutableStateOf<MicrosoftAccountInfo?>(null) }
-    var files by remember { mutableStateOf<List<GraphDriveFile>>(emptyList()) }
     var message by rememberSaveable { mutableStateOf("") }
-    val configured = authManager?.isConfigured == true
-
-    LaunchedEffect(authManager, configured) {
-        val manager = authManager ?: return@LaunchedEffect
-        if (!manager.isConfigured) return@LaunchedEffect
-        loading = true
-        runCatching { manager.currentAccount() }
-            .onSuccess { current ->
-                account = current
-                if (current != null) message = ""
-            }
-            .onFailure { message = it.message ?: "Não foi possível verificar a conta Microsoft." }
-        loading = false
-    }
 
     SocCard(borderColor = SocPrimary.copy(alpha = 0.32f), containerColor = SocSurface.copy(alpha = 0.86f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -447,26 +401,14 @@ private fun OneDriveSharePointCard(
                 Icon(Icons.Outlined.CloudQueue, contentDescription = null, tint = SocPrimary)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("OneDrive / SharePoint", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+                Text("Arquivo em nuvem", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
                 Text(
-                    when {
-                        account != null -> "Para busca automática, mantenha a escala em OneDrive > Escala. Para a pasta compartilhada SOC, use Escolher arquivo."
-                        else -> "Para busca automática, mantenha a escala em OneDrive > Escala. Para a pasta compartilhada SOC, use Escolher arquivo."
-                    },
+                    "Use Escolher arquivo para importar de OneDrive, SharePoint, Dropbox ou armazenamento local. Use Procurar escalas para baixar a escala publicada no Dropbox.",
                     style = MaterialTheme.typography.bodySmall,
                     color = SocOnSurfaceVariant
                 )
             }
             if (loading) CircularProgressIndicator(modifier = Modifier.size(22.dp), color = SocPrimary, strokeWidth = 2.dp)
-        }
-
-        if (!configured) {
-            Text("Busca automática Microsoft ainda não configurada. A escolha manual funciona pelo seletor do Android.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-        }
-
-        account?.let { currentAccount ->
-            val accountLabel = currentAccount.label.ifBlank { "Conta Microsoft" }
-            SuccessStatusPill(text = "Conectado: $accountLabel", color = ShiftFolga)
         }
 
         val visibleMessage = manualImportMessage.ifBlank { message }
@@ -480,170 +422,41 @@ private fun OneDriveSharePointCard(
                 onClick = onChooseFile
             ) { Text("Escolher arquivo", color = SocPrimary, fontWeight = FontWeight.Bold) }
 
-            if (configured && account == null) {
-                TextButton(
-                    enabled = !loading && activity != null,
-                    onClick = {
-                        val manager = authManager ?: return@TextButton
-                        loading = true
-                        message = ""
-                        scope.launch {
-                            runCatching {
-                                manager.currentAccount() ?: manager.signIn()
-                            }
-                                .onSuccess {
-                                    account = it
-                                    message = ""
-                                }
-                                .onFailure { error ->
-                                    if (error.isAccountAlreadySignedIn()) {
-                                        val current = runCatching { manager.currentAccount() }.getOrNull()
-                                        account = current
-                                        message = if (current != null) "" else "Conecte sua conta Microsoft antes de procurar escalas."
-                                    } else {
-                                        message = error.message ?: "Não foi possível conectar à Microsoft."
-                                    }
-                                }
-                            loading = false
-                        }
-                    }
-                ) { Text("Conectar Microsoft", color = SocPrimary) }
-            }
-
-            if (account != null) {
-                TextButton(
-                    enabled = !loading,
-                    onClick = {
-                        val manager = authManager ?: return@TextButton
-                        loading = true
-                        message = ""
-                        scope.launch {
-                            runCatching {
-                                val token = manager.getGraphAccessTokenForCurrentAccount()
-                                withContext(Dispatchers.IO) { oneDriveRepository.search(token) }
-                            }.onSuccess { result ->
-                                files = result.files
-                                message = result.message
-                            }.onFailure { error ->
-                                files = emptyList()
-                                message = graphSearchErrorMessage(error)
-                            }
-                            loading = false
-                        }
-                    }
-                ) { Text("Procurar escalas", color = SocPrimary) }
-                TextButton(
-                    enabled = !loading,
-                    onClick = {
-                        val manager = authManager ?: return@TextButton
-                        loading = true
-                        scope.launch {
-                            runCatching { manager.signOut() }
-                            account = null
-                            files = emptyList()
-                            message = "Conta desconectada."
-                            loading = false
-                        }
-                    }
-                ) { Text("Sair", color = SocPrimary) }
-            }
-        }
-
-        files.take(5).forEachIndexed { index, file ->
-            OneDriveFileRow(
-                file = file,
-                suggested = index == 0,
+            TextButton(
                 enabled = !loading,
-                onUse = {
-                    val manager = authManager ?: return@OneDriveFileRow
+                onClick = {
                     loading = true
-                    message = "Baixando ${file.name}..."
+                    message = "Baixando escala publicada..."
                     scope.launch {
                         runCatching {
-                            val token = manager.getGraphAccessTokenForCurrentAccount()
-                            val downloaded = withContext(Dispatchers.IO) { oneDriveRepository.download(token, file) }
+                            val downloaded = withContext(Dispatchers.IO) { dropboxRepository.downloadCurrentScale() }
                             val parsed = coordinator.saveDownloadedScale(
                                 downloadedFile = downloaded,
-                                originalFileName = file.name,
-                                extension = file.extension,
+                                originalFileName = "Escala-SOC-Controle-Atual.xls",
+                                extension = "xls",
                                 preferredCollaborator = ScaleSession.selectedCollaborator
                             )
                             if (parsed.errors.isNotEmpty()) {
-                                Log.e("EscalaSOCImport", "Parser retornou erros para arquivo baixado ${file.name}: ${parsed.errors.joinToString("; ")}")
-                                error("Arquivo baixado, mas não foi possível ler a planilha. Verifique se é o modelo oficial da Escala SOC.")
+                                Log.e("EscalaSOCDropbox", "Parser retornou erros para escala Dropbox: ${parsed.errors.joinToString("; ")}")
+                                error("Parser não conseguiu ler a escala Dropbox.")
                             }
                             parsed
                         }.onSuccess { parsed ->
                             onDownloaded(parsed)
-                            message = file.importSuccessMessage ?: "Escala importada com sucesso do OneDrive/SharePoint."
+                            message = "Escala importada com sucesso do Dropbox."
                         }.onFailure { error ->
-                            Log.e("EscalaSOCImport", "Falha ao baixar/processar arquivo ${file.name}", error)
-                            message = error.message ?: "Arquivo baixado, mas não foi possível ler a planilha. Verifique se é o modelo oficial da Escala SOC."
+                            Log.e("EscalaSOCDropbox", "Falha na importação Dropbox: ${error.message}", error)
+                            message = "Não foi possível baixar ou ler a escala publicada no Dropbox. Use Escolher arquivo."
                         }
                         loading = false
                     }
                 }
-            )
+            ) { Text("Procurar escalas", color = SocPrimary) }
         }
     }
 }
 
-@Composable
-private fun OneDriveFileRow(file: GraphDriveFile, suggested: Boolean, enabled: Boolean, onUse: () -> Unit) {
-    Surface(
-        shape = PremiumShapes.cardMedium,
-        color = SocSurfaceElevated.copy(alpha = 0.82f),
-        border = BorderStroke(1.dp, if (suggested) ShiftFolga.copy(alpha = 0.32f) else SocOnSurfaceVariant.copy(alpha = 0.14f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(file.name, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${formatGraphDate(file)} • ${formatBytes(file.sizeBytes)}${file.path?.let { " • $it" }.orEmpty()}",
-                        color = SocOnSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (suggested) SuccessStatusPill(text = "mais recente", color = ShiftFolga)
-            }
-            TextButton(enabled = enabled, onClick = onUse, contentPadding = PaddingValues(0.dp)) {
-                Text("Baixar e usar", color = SocPrimary)
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(16.dp))
-            }
-        }
-    }
-}
 
-private fun graphSearchErrorMessage(error: Throwable): String {
-    val message = error.message.orEmpty()
-    val normalized = message.lowercase()
-    return when {
-        normalized.contains("conta microsoft não conectada") -> "Conecte sua conta Microsoft antes de procurar escalas."
-        error.isAccountAlreadySignedIn() -> "Permissão adicional necessária para acessar o SharePoint. Entre novamente e aceite as permissões."
-        normalized.contains("consent") || normalized.contains("interaction") || normalized.contains("scope") -> "Permissão adicional necessária para acessar o SharePoint. Entre novamente e aceite as permissões."
-        normalized.contains("403") || normalized.contains("forbidden") -> "Sem permissão para acessar o SharePoint oficial. Verifique se sua conta está no canal privado Escalas ou solicite aprovação do administrador."
-        else -> message.ifBlank { "Busca automática indisponível. Use Escolher arquivo para importar pelo OneDrive." }
-    }
-}
-
-private fun Throwable.isAccountAlreadySignedIn(): Boolean {
-    return message.orEmpty().contains("account is already signed in", ignoreCase = true)
-}
-
-private fun formatGraphDate(file: GraphDriveFile): String {
-    val instant = file.lastModified ?: return "data não informada"
-    return DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault()).format(instant)
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
 
 private enum class LocalImportState {
     Idle,

@@ -39,12 +39,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.BuildConfig
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
 import br.com.leorvergani.escalasoc.data.notifications.offsetLabel
 import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
 import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
 import br.com.leorvergani.escalasoc.data.notifications.NotificationSettings
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.update.AppUpdateManager
+import br.com.leorvergani.escalasoc.data.update.AppUpdateResult
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.domain.usecase.GenerateScaleAlertsUseCase
@@ -61,6 +64,9 @@ import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import br.com.leorvergani.escalasoc.ui.theme.SocTertiary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -70,10 +76,13 @@ import java.time.format.DateTimeFormatter
 fun SettingsScreen() {
     val result = ScaleSession.lastParseResult
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val coordinator = remember(context) { ScaleSessionCoordinator(context) }
+    val updateManager = remember(context) { AppUpdateManager(context) }
     val notificationPreferences = remember(context) { NotificationPreferences(context.applicationContext) }
     val notificationScheduler = remember(context) { NotificationScheduler(context.applicationContext) }
     var notificationSettings by remember { mutableStateOf(notificationPreferences.load()) }
+    var updateMessage by remember { mutableStateOf("") }
     val nextShift = result?.days?.sortedBy { it.date }?.firstOrNull { !it.date.isBefore(LocalDate.now()) && it.type.isWorkShift }
         ?: result?.days?.sortedBy { it.date }?.firstOrNull { it.type.isWorkShift }
 
@@ -145,6 +154,38 @@ fun SettingsScreen() {
         )
         result?.let { currentResult ->
             LocalStorageCard(result = currentResult, onClear = { coordinator.clearLocalScale() })
+        }
+        AppUpdateCard(
+            message = updateMessage,
+            onUpdate = {
+                updateMessage = "Verificando atualização..."
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { updateManager.checkDownloadAndInstall() }
+                    updateMessage = when (result) {
+                        AppUpdateResult.UpToDate -> "Você já está usando a versão mais recente."
+                        is AppUpdateResult.InstallStarted -> buildString {
+                            append("Nova versão disponível: v${result.versionName}")
+                            result.changelog?.let { append(". $it") }
+                        }
+                        AppUpdateResult.UnknownSourcesPermissionRequired -> "Permita instalar atualizações deste app e tente novamente."
+                        is AppUpdateResult.Failure -> result.message
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AppUpdateCard(message: String, onUpdate: () -> Unit) {
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
+        Text("Aplicativo", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        Text("Versão atual: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (message.isNotBlank()) {
+            Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton(onClick = onUpdate) {
+            Text("Atualizar aplicativo", color = SocPrimary)
         }
     }
 }

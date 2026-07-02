@@ -183,8 +183,14 @@ private fun PeriodDayCell(day: ShiftDay, selected: Boolean, modifier: Modifier =
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
                 color = if (selected) SocOnPrimary else SocOnSurface
             )
-            Spacer(Modifier.height(4.dp))
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (selected) SocOnPrimary else shiftColor(day.type)))
+            Spacer(Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(if (selected) SocOnPrimary else shiftColor(day.type))
+            )
         }
     }
 }
