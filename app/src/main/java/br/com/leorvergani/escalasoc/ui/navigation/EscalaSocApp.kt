@@ -121,7 +121,7 @@ fun EscalaSocApp() {
             color = SocBackground
         ) {
             when (selectedTab) {
-                0 -> TodayScreen()
+                0 -> TodayScreen(onImportClick = { selectedTab = 2 })
                 1 -> CalendarScreen()
                 2 -> ImportScaleScreen()
                 3 -> AlertsScreen()

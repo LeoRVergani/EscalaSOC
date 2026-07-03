@@ -42,24 +42,30 @@ class MicrosoftAuthManager(private val activity: Activity) {
         return account?.toInfo()
     }
 
-    suspend fun signIn(): MicrosoftAccountInfo {
+    suspend fun signIn(): MicrosoftAccountInfo = signIn(DefaultScopes)
+
+    suspend fun adminSignIn(): MicrosoftAccountInfo = signIn(AdminScopes)
+
+    private suspend fun signIn(scopes: Array<String>): MicrosoftAccountInfo {
         val app = ensureApplication()
         currentMsalAccount(app)?.let { return it.toInfo() }
-        val result = acquireTokenInteractive()
+        val result = acquireTokenInteractive(scopes)
         return result.account.toInfo()
     }
 
     suspend fun accessToken(): String = getGraphAccessTokenForCurrentAccount()
 
-    suspend fun getGraphAccessTokenForCurrentAccount(): String {
+    suspend fun adminAccessToken(): String = getGraphAccessTokenForCurrentAccount(AdminScopes)
+
+    suspend fun getGraphAccessTokenForCurrentAccount(scopes: Array<String> = DefaultScopes): String {
         val app = ensureApplication()
         val account = currentMsalAccount(app)
             ?: throw IllegalStateException(NotConnectedMessage)
 
-        return runCatching { acquireTokenSilent(app, account).accessToken }
+        return runCatching { acquireTokenSilent(app, account, scopes).accessToken }
             .getOrElse { error ->
                 if (error.requiresInteractiveConsent()) {
-                    acquireTokenInteractiveForCurrentAccount(app).accessToken
+                    acquireTokenInteractiveForCurrentAccount(app, scopes).accessToken
                 } else {
                     throw error
                 }
@@ -68,10 +74,11 @@ class MicrosoftAuthManager(private val activity: Activity) {
 
     private suspend fun acquireTokenSilent(
         app: ISingleAccountPublicClientApplication,
-        account: IAccount
+        account: IAccount,
+        scopes: Array<String> = DefaultScopes
     ): IAuthenticationResult {
         return suspendCancellableCoroutine { continuation ->
-            app.acquireTokenSilentAsync(DefaultScopes, account.authority, object : AuthenticationCallback {
+            app.acquireTokenSilentAsync(scopes, account.authority, object : AuthenticationCallback {
                 override fun onSuccess(authenticationResult: IAuthenticationResult) {
                     continuation.resume(authenticationResult)
                 }
@@ -88,10 +95,11 @@ class MicrosoftAuthManager(private val activity: Activity) {
     }
 
     private suspend fun acquireTokenInteractiveForCurrentAccount(
-        app: ISingleAccountPublicClientApplication
+        app: ISingleAccountPublicClientApplication,
+        scopes: Array<String> = DefaultScopes
     ): IAuthenticationResult {
         return suspendCancellableCoroutine { continuation ->
-            app.acquireToken(activity, DefaultScopes, object : AuthenticationCallback {
+            app.acquireToken(activity, scopes, object : AuthenticationCallback {
                 override fun onSuccess(authenticationResult: IAuthenticationResult) {
                     continuation.resume(authenticationResult)
                 }
@@ -123,10 +131,10 @@ class MicrosoftAuthManager(private val activity: Activity) {
         }
     }
 
-    private suspend fun acquireTokenInteractive(): IAuthenticationResult {
+    private suspend fun acquireTokenInteractive(scopes: Array<String> = DefaultScopes): IAuthenticationResult {
         val app = ensureApplication()
         return suspendCancellableCoroutine { continuation ->
-            app.signIn(activity, null, DefaultScopes, object : AuthenticationCallback {
+            app.signIn(activity, null, scopes, object : AuthenticationCallback {
                 override fun onSuccess(authenticationResult: IAuthenticationResult) {
                     continuation.resume(authenticationResult)
                 }
@@ -192,5 +200,6 @@ class MicrosoftAuthManager(private val activity: Activity) {
     companion object {
         const val NotConnectedMessage = "Conta Microsoft não conectada. Toque em Conectar Microsoft."
         val DefaultScopes = arrayOf("User.Read", "Files.Read.All", "Sites.Read.All")
+        val AdminScopes = arrayOf("User.Read", "Files.Read")
     }
 }

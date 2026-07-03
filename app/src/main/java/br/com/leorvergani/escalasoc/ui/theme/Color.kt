@@ -2,10 +2,10 @@ package br.com.leorvergani.escalasoc.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val SocBackground = Color(0xFF0B0F19)
-val SocSurface = Color(0xFF1A2235)
-val SocSurfaceElevated = Color(0xFF252F45)
-val SocOutline = Color(0xFF2D3748)
+val SocBackground = Color(0xFF070B12)
+val SocSurface = Color(0xFF0B1827)
+val SocSurfaceElevated = Color(0xFF111E31)
+val SocOutline = Color(0xFF2F4668)
 
 val SocPrimary = Color(0xFF3B82F6)
 val SocPrimaryContainer = Color(0xFF1E3A8A)
@@ -16,7 +16,7 @@ val SocOnSecondary = Color(0xFF0D1B2A)
 
 val SocOnBackground = Color(0xFFF3F4F6)
 val SocOnSurface = Color(0xFFF3F4F6)
-val SocOnSurfaceVariant = Color(0xFF9CA3AF)
+val SocOnSurfaceVariant = Color(0xFFAEB8C9)
 
 val SocSurfaceSoft = SocSurfaceElevated
 val SocBorder = SocOutline
@@ -24,7 +24,7 @@ val SocText = SocOnSurface
 val SocMuted = SocOnSurfaceVariant
 val SocBlue = SocPrimary
 val SocBlueSoft = SocPrimaryContainer
-val SocGreen = Color(0xFF10B981)
+val SocGreen = Color(0xFF18A874)
 val SocOrange = Color(0xFFF59E0B)
 val SocYellow = Color(0xFFEAB308)
 val SocRed = Color(0xFFEF4444)
@@ -32,32 +32,32 @@ val SocPurple = Color(0xFF8B5CF6)
 val SocCyan = Color(0xFF06B6D4)
 val SocGray = Color(0xFF6B7280)
 
-val ShiftManha = Color(0xFF38BDF8)
-val ShiftManhaContainer = SocPrimaryContainer.copy(alpha = 0.3f)
-val ShiftOnManha = SocOnPrimaryContainer
-val ShiftTarde = SocOrange
+val ShiftManha = Color(0xFFFDE047)
+val ShiftManhaContainer = Color(0xFF713F12).copy(alpha = 0.30f)
+val ShiftOnManha = Color(0xFFFEF9C3)
+val ShiftTarde = Color(0xFFFB923C)
 val ShiftTardeContainer = Color(0xFF451A03).copy(alpha = 0.3f)
 val ShiftOnTarde = Color(0xFFFEF3C7)
-val ShiftNoite = Color(0xFF1D4ED8)
+val ShiftNoite = Color(0xFF2563EB)
 val ShiftNoiteContainer = SocPrimaryContainer.copy(alpha = 0.3f)
 val ShiftOnNoite = SocOnPrimaryContainer
-val ShiftMadrugada = SocPurple
+val ShiftMadrugada = Color(0xFF818CF8)
 val ShiftMadrugadaContainer = Color(0xFF2E1065).copy(alpha = 0.3f)
 val ShiftOnMadrugada = Color(0xFFEDE9FE)
-val ShiftFolga = SocGreen
+val ShiftFolga = Color(0xFF22C55E)
 val ShiftFolgaContainer = Color(0xFF064E3B).copy(alpha = 0.3f)
 val ShiftOnFolga = Color(0xFFD1FAE5)
-val ShiftFerias = Color(0xFF06B6D4)
-val ShiftFeriasContainer = Color(0xFF0C4A6E).copy(alpha = 0.3f)
-val ShiftOnFerias = Color(0xFFE0F2FE)
-val ShiftBh = Color(0xFFEAB308)
+val ShiftFerias = Color(0xFF2DD4BF)
+val ShiftFeriasContainer = Color(0xFF134E4A).copy(alpha = 0.30f)
+val ShiftOnFerias = Color(0xFFCCFBF1)
+val ShiftBh = Color(0xFFF59E0B)
 val ShiftBH = ShiftBh
 val ShiftBHContainer = ShiftTardeContainer
 val ShiftOnBH = ShiftOnTarde
-val ShiftAfastamento = SocGray
+val ShiftAfastamento = Color(0xFF94A3B8)
 val ShiftAfastamentoContainer = Color(0xFF1F2937).copy(alpha = 0.3f)
 val ShiftOnAfastamento = SocOnSurface
-val ShiftInconsistencia = Color(0xFFEF4444)
+val ShiftInconsistencia = Color(0xFFF87171)
 
 val AlertInfo = SocPrimary
 val AlertInfoContainer = SocPrimaryContainer.copy(alpha = 0.2f)

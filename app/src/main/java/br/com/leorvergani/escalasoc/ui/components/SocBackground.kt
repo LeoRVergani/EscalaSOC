@@ -20,30 +20,37 @@ fun SocPremiumBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF060B14))
+            .background(Color(0xFF050910))
             .background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0xFF123E93).copy(alpha = 0.42f), Color.Transparent),
-                    center = Offset(180f, 0f),
-                    radius = 720f
+                    colors = listOf(Color(0xFF2563EB).copy(alpha = 0.26f), Color.Transparent),
+                    center = Offset(130f, 0f),
+                    radius = 780f
                 )
             )
             .background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0xFF6D28D9).copy(alpha = 0.18f), Color.Transparent),
-                    center = Offset(920f, 620f),
-                    radius = 840f
+                    colors = listOf(Color(0xFF581C87).copy(alpha = 0.24f), Color.Transparent),
+                    center = Offset(900f, 420f),
+                    radius = 860f
+                )
+            )
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF0B1221).copy(alpha = 0.76f), Color(0xFF050910)),
+                    start = Offset.Zero,
+                    end = Offset(0f, 1600f)
                 )
             )
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val dotColor = Color.White.copy(alpha = 0.055f)
-            val lineColor = Color(0xFF60A5FA).copy(alpha = 0.07f)
+            val dotColor = Color(0xFF93C5FD).copy(alpha = 0.050f)
+            val lineColor = Color(0xFF60A5FA).copy(alpha = 0.060f)
 
-            for (x in 24 until size.width.toInt() step 52) {
-                for (y in 32 until size.height.toInt() step 72) {
+            for (x in 24 until size.width.toInt() step 54) {
+                for (y in 32 until size.height.toInt() step 74) {
                     val offset = ((x + y) % 19).toFloat()
-                    drawCircle(dotColor, radius = 1.15f, center = Offset(x + offset, y.toFloat()))
+                    drawCircle(dotColor, radius = 1.05f, center = Offset(x + offset, y.toFloat()))
                 }
             }
 

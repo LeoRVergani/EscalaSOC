@@ -1,0 +1,60 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Android: abrir emulador",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "export ANDROID_HOME=/home/lvergani/Android/Sdk; export ANDROID_SDK_ROOT=$ANDROID_HOME; export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; if adb devices | grep -q '^emulator-'; then echo 'Emulador ja esta rodando.'; else rm -f /tmp/escalasoc-emulator.log; setsid bash -lc 'exec emulator -avd EscalaSOC_API_37 -gpu auto -no-snapshot-load -no-snapshot-save' >/tmp/escalasoc-emulator.log 2>&1 < /dev/null & echo 'Emulador EscalaSOC_API_37 iniciando. Log: /tmp/escalasoc-emulator.log'; fi"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: rodar app no emulador",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "export ANDROID_HOME=/home/lvergani/Android/Sdk; export ANDROID_SDK_ROOT=$ANDROID_HOME; export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; ./gradlew :app:assembleDebug && adb wait-for-device && until [ \"$(adb shell getprop sys.boot_completed | tr -d '\\r')\" = \"1\" ]; do echo 'Aguardando boot do emulador...'; sleep 2; done && adb install -r app/build/outputs/apk/debug/app-debug.apk && adb shell am start -n br.com.leorvergani.escalasoc/.MainActivity"
+      ],
+      "dependsOn": "Android: abrir emulador",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: listar dispositivos",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "export ANDROID_HOME=/home/lvergani/Android/Sdk; export PATH=\"$ANDROID_HOME/platform-tools:$PATH\"; adb devices -l"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: logcat do app",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "export ANDROID_HOME=/home/lvergani/Android/Sdk; export PATH=\"$ANDROID_HOME/platform-tools:$PATH\"; adb logcat --pid=$(adb shell pidof -s br.com.leorvergani.escalasoc | tr -d '\\r')"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Gradle: assembleDebug",
+      "type": "shell",
+      "command": "./gradlew",
+      "args": [
+        ":app:assembleDebug"
+      ],
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

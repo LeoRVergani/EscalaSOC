@@ -9,26 +9,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,11 +58,9 @@ import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
-import br.com.leorvergani.escalasoc.ui.components.ImportOptionCard
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
-import br.com.leorvergani.escalasoc.ui.components.SocPremiumBackground
 import br.com.leorvergani.escalasoc.ui.components.SuccessStatusPill
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
@@ -82,8 +76,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 private val scaleMimeTypes = arrayOf(
     "application/vnd.ms-excel",
@@ -196,9 +188,10 @@ fun ImportScaleScreen() {
         PremiumHeader()
 
         Text(
-                text = "Importar Escala",
-                style = MaterialTheme.typography.headlineMedium,
-                color = SocOnBackground
+                text = "Importar escala",
+                style = MaterialTheme.typography.titleLarge,
+                color = SocOnBackground,
+                fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Escolha a origem do arquivo da escala que deseja analisar.",
@@ -206,7 +199,7 @@ fun ImportScaleScreen() {
                 color = SocOnSurfaceVariant
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(14.dp))
             LocalFileCard(
                 state = LocalImportState.valueOf(localState),
                 fileName = fileName,
@@ -275,15 +268,26 @@ private fun LocalFileCard(
         onClick = onClick,
         enabled = state != LocalImportState.Loading,
         shape = PremiumShapes.cardMedium,
-        color = SocSurface,
+        color = Color.Transparent,
         border = BorderStroke(1.dp, accent.copy(alpha = if (state == LocalImportState.Idle) 0.35f else 0.50f)),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            SocSurface.copy(alpha = 0.96f),
+                            SocSurfaceElevated.copy(alpha = 0.90f)
+                        )
+                    )
+                )
+                .padding(16.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(accent.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
@@ -296,8 +300,8 @@ private fun LocalFileCard(
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Arquivo Local", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-                    Spacer(Modifier.height(8.dp))
+                    Text("Arquivo local", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+                    Spacer(Modifier.height(6.dp))
                     when (state) {
                         LocalImportState.Idle -> {
                             Text("Selecionar arquivo XLS/XLSX", style = MaterialTheme.typography.titleSmall, color = SocOnSurface)
@@ -373,7 +377,7 @@ private fun ScaleSummaryCard(result: ScaleParseResult) {
 private fun DiagnosticLine(label: String, ok: Boolean) {
     val color = if (ok) ShiftFolga else AlertWarning
     Text(
-        text = "${if (ok) "✅" else "⚠️"} $label ${if (ok) "encontrada" else "não encontrada"}",
+        text = "${if (ok) "OK" else "Atenção"} - $label ${if (ok) "encontrada" else "não encontrada"}",
         style = MaterialTheme.typography.bodySmall,
         color = color
     )
@@ -395,7 +399,7 @@ private fun CloudFileCard(
     SocCard(borderColor = SocPrimary.copy(alpha = 0.32f), containerColor = SocSurface.copy(alpha = 0.86f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                modifier = Modifier.size(46.dp).clip(PremiumShapes.cardMedium).background(SocPrimary.copy(alpha = 0.14f)),
+                modifier = Modifier.size(44.dp).clip(PremiumShapes.cardSmall).background(SocPrimary.copy(alpha = 0.13f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.CloudQueue, contentDescription = null, tint = SocPrimary)
@@ -403,9 +407,11 @@ private fun CloudFileCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Arquivo em nuvem", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
                 Text(
-                    "Use Escolher arquivo para importar de OneDrive, SharePoint, Dropbox ou armazenamento local. Use Procurar escalas para baixar a escala publicada no Dropbox.",
+                    "Importe pelo seletor Android ou baixe a escala publicada no Dropbox.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = SocOnSurfaceVariant
+                    color = SocOnSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (loading) CircularProgressIndicator(modifier = Modifier.size(22.dp), color = SocPrimary, strokeWidth = 2.dp)

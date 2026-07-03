@@ -4,10 +4,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BeachAccess
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Icon
@@ -45,29 +52,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import br.com.leorvergani.escalasoc.data.notifications.ScheduledPause
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
-import br.com.leorvergani.escalasoc.data.notifications.offsetLabel
 import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.weather.WeatherForecastResult
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
+import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
-import br.com.leorvergani.escalasoc.domain.model.ShiftType
-import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
+import br.com.leorvergani.escalasoc.ui.components.CollaboratorAvatar
+import br.com.leorvergani.escalasoc.ui.components.CollaboratorPickerDialog
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
+import br.com.leorvergani.escalasoc.ui.components.SocAppTitle
 import br.com.leorvergani.escalasoc.ui.components.SocCard
-import br.com.leorvergani.escalasoc.ui.components.WeekSummaryCard
 import br.com.leorvergani.escalasoc.ui.components.demoWeekSummaryDays
 import br.com.leorvergani.escalasoc.ui.components.weekSummaryDaysFor
-import br.com.leorvergani.escalasoc.ui.components.SocShieldLogo
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
+import br.com.leorvergani.escalasoc.ui.components.shiftMarkerTextColor
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
-import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocOutline
@@ -82,17 +91,131 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun TodayScreen() {
+fun TodayScreen(onImportClick: () -> Unit = {}) {
     val parseResult = ScaleSession.lastParseResult
-    ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 108.dp)) {
-        PremiumHeader()
+    ScreenContainer(contentPadding = PaddingValues(start = 14.dp, top = 10.dp, end = 14.dp, bottom = 108.dp)) {
+        TodayCompactHeader()
         if (parseResult == null || parseResult.days.isEmpty()) {
-            NextTurnHeroCard(day = null, result = null, outOfPeriod = false)
-            WeekSummaryCard(days = demoWeekSummaryDays(), demo = true, outOfPeriod = false)
+            val demoDays = demoWeekSummaryDays()
+            val demoShift = demoDays.firstOrNull { it.type.isWorkShift }
+            val demoRest = demoDays.firstOrNull { !it.type.isWorkShift }
+            NextTurnHeroCard(day = null, result = null, outOfPeriod = false, onImportClick = onImportClick)
+            TodayWeekSummaryCard(days = demoDays, demo = true, outOfPeriod = false, selectedDate = demoShift?.date)
+            QuickEventsCard(nextShift = demoShift, nextRest = demoRest, consecutive = 0)
             DemoPeriodSummary()
         } else {
             RealDashboard(parseResult)
         }
+    }
+}
+
+@Composable
+private fun TodayCompactHeader() {
+    val context = LocalContext.current
+    val coordinator = remember(context) { ScaleSessionCoordinator(context) }
+    val result = ScaleSession.lastParseResult
+    val collaborators = result?.validCollaborators().orEmpty()
+    var showPicker by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SocAppTitle(compact = true)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Notifications,
+                    contentDescription = "Notificações",
+                    tint = SocOnBackground,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            TodayCollaboratorChip(
+                collaborator = ScaleSession.selectedCollaborator,
+                onClick = if (collaborators.isNotEmpty()) ({ showPicker = true }) else null
+            )
+        }
+    }
+
+    if (showPicker) {
+        CollaboratorPickerDialog(
+            collaborators = collaborators,
+            selectedCollaborator = ScaleSession.selectedCollaborator,
+            onSelect = { collaborator ->
+                coordinator.selectCollaborator(collaborator)
+                showPicker = false
+            },
+            onDismiss = { showPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun TodayCollaboratorChip(
+    collaborator: String?,
+    onClick: (() -> Unit)?
+) {
+    val name = collaborator.orEmpty().ifBlank { "Perfil" }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        CollaboratorAvatar(initials = name.initials(), modifier = Modifier.size(28.dp))
+        Text(
+            text = name,
+            color = SocOnBackground,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Icon(
+            Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = SocOnSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun TodayCard(
+    modifier: Modifier = Modifier,
+    borderColor: Color = SocPrimary.copy(alpha = 0.42f),
+    gradient: List<Color> = listOf(Color(0xFF0B1B2C), Color(0xFF0D1A2D)),
+    contentPadding: PaddingValues = PaddingValues(14.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = TodayCardShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(gradient))
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
+        )
     }
 }
 
@@ -111,9 +234,11 @@ private fun RealDashboard(result: ScaleParseResult) {
     val consecutive = result.days.filter { !it.date.isAfter(referenceDate) }.takeLastWhile { it.type.isWorkShift }.size
 
     val (weekDays, weekOutOfPeriod) = weekSummaryDaysFor(result, today)
+    val pause = nextShift?.let { pauseReminder.scheduleFor(it) }
     NextTurnHeroCard(day = nextShift ?: todayShift, result = result, outOfPeriod = !inPeriod)
-    WeekSummaryCard(days = weekDays, demo = false, outOfPeriod = weekOutOfPeriod)
-    QuickEventsCard(nextShift = nextShift, nextRest = nextRest, consecutive = consecutive, pauseReminder = pauseReminder)
+    TodayWeekSummaryCard(days = weekDays, demo = false, outOfPeriod = weekOutOfPeriod, selectedDate = referenceDate)
+    QuickEventsCard(nextShift = nextShift, nextRest = nextRest, consecutive = consecutive)
+    PauseCard(pause = pause)
     ObservationsCard(day = listOf(nextShift, todayShift).firstOrNull { !it?.notes.isNullOrBlank() })
     RealPeriodSummary(result)
 }
@@ -122,7 +247,8 @@ private fun RealDashboard(result: ScaleParseResult) {
 private fun NextTurnHeroCard(
     day: ShiftDay?,
     result: ScaleParseResult?,
-    outOfPeriod: Boolean
+    outOfPeriod: Boolean,
+    onImportClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
@@ -131,46 +257,52 @@ private fun NextTurnHeroCard(
         weather = day?.date?.let { date -> withContext(Dispatchers.IO) { weatherRepository.forecastFor(date) } }
     }
     val accent = day?.let { shiftColor(it.type) } ?: SocPrimary
-    Surface(
-        shape = PremiumShapes.cardLarge,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.38f)),
-        modifier = Modifier.fillMaxWidth()
+    TodayCard(
+        borderColor = Color(0xFF4B6FA8).copy(alpha = 0.72f),
+        gradient = listOf(Color(0xFF102A4E), Color(0xFF121D39), Color(0xFF3A0D56)),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(Color(0xFF0B2A61), Color(0xFF111A3E), Color(0xFF33136B))
-                    )
-                )
-                .padding(18.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             NocHeroTexture()
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("PRÓXIMO TURNO", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.76f), fontWeight = FontWeight.Black)
-                    if (result == null) DemoBadge() else ShiftBadge(day?.type ?: ShiftType.INDEFINIDO, accent)
-                }
-
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (day == null || result == null) {
-                    Text("Importe uma escala para ver seu próximo turno", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("A análise local da planilha mantém os dados salvos no dispositivo.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.70f))
-                    ImportVisualButton()
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SocShieldLogo(modifier = Modifier.size(54.dp), accent = accent)
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(day.label, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(day.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy, EEEE", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(day.timeLabel, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Bold)
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("PRÓXIMO TURNO", style = MaterialTheme.typography.labelSmall, color = Color(0xFF93C5FD), fontWeight = FontWeight.Black)
+                        Text("Importe uma escala", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Black)
+                        Text("A análise local mantém os dados salvos no dispositivo.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.76f))
+                        ImportVisualButton(onClick = onImportClick)
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Técnico: ${result.selectedCollaborator.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text("PRÓXIMO TURNO", style = MaterialTheme.typography.labelSmall, color = Color(0xFF93C5FD), fontWeight = FontWeight.Black)
+                            Text(day.label, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(day.timeLabel, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Black)
+                            Text(day.date.format(DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.76f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Analista: ${result.selectedCollaborator.orEmpty()}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.80f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         HeroWeatherChip(weather = weather)
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.08f))
+                    )
                     HeroTeamLine(day = day)
                     if (outOfPeriod) {
                         Text(
@@ -187,59 +319,20 @@ private fun NextTurnHeroCard(
 
 @Composable
 private fun HeroWeatherChip(weather: WeatherForecastResult?) {
-    val text = when (weather) {
-        null -> "Carregando previsão"
-        is WeatherForecastResult.Available -> {
-            val forecast = weather.forecast
-            val min = forecast.minTemperatureC?.let { "${it}°" } ?: "--"
-            val max = forecast.maxTemperatureC?.let { "${it}°" } ?: "--"
-            val rain = forecast.precipitationProbability?.takeIf { it > 0 }?.let { " ${it}%" }.orEmpty()
-            "${forecast.weatherLabel()}$rain • $min/$max"
-        }
-        WeatherForecastResult.Unavailable -> "Previsão offline"
-    }
-    val icon = (weather as? WeatherForecastResult.Available)?.forecast?.icon ?: "--"
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val icon = (weather as? WeatherForecastResult.Available)?.forecast?.icon ?: "☀️"
+    val temp = (weather as? WeatherForecastResult.Available)
+        ?.forecast
+        ?.maxTemperatureC
+        ?.let { "${it}°" }
+        ?: "--°"
+    Column(
+        modifier = Modifier.width(58.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(icon, fontSize = 44.sp, color = Color.White, fontWeight = FontWeight.Bold)
-    }
-}
-
-private fun br.com.leorvergani.escalasoc.data.weather.WeatherForecast.weatherLabel(): String = when (weatherCode) {
-    0 -> "Sol"
-    1, 2, 3 -> "Parcial"
-    in 45..48 -> "Névoa"
-    in 51..67, in 80..82 -> "Chuva"
-    in 71..77, in 85..86 -> "Frio"
-    in 95..99 -> "Temporal"
-    else -> if ((precipitationProbability ?: 0) >= 50) "Chuva" else "Tempo"
-}
-
-@Composable
-private fun HeroWeatherLine(weather: WeatherForecastResult?) {
-    val text = when (weather) {
-        null -> "Carregando previsão..."
-        is WeatherForecastResult.Available -> {
-            val forecast = weather.forecast
-            val min = forecast.minTemperatureC?.let { "${it}°" } ?: "--"
-            val max = forecast.maxTemperatureC?.let { "${it}°" } ?: "--"
-            val rain = forecast.precipitationProbability?.let { " • chuva ${it}%" }.orEmpty()
-            "$min / $max$rain"
-        }
-        WeatherForecastResult.Unavailable -> "Previsão indisponível offline"
-    }
-    val icon = (weather as? WeatherForecastResult.Available)?.forecast?.icon ?: "--"
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            Text(icon, style = MaterialTheme.typography.labelLarge, color = Color.White)
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Curitiba, PR", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.62f))
-            Text(text, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(icon, fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Clima", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.82f), textAlign = TextAlign.Center)
+        Text(temp, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -255,17 +348,112 @@ private fun HeroTeamLine(day: ShiftDay) {
 
 
 @Composable
+private fun TodayWeekSummaryCard(
+    days: List<ShiftDay>,
+    demo: Boolean,
+    outOfPeriod: Boolean,
+    selectedDate: LocalDate?
+) {
+    val start = days.firstOrNull()?.date
+    val end = days.lastOrNull()?.date
+    val formatter = DateTimeFormatter.ofPattern("dd/MM")
+
+    TodayCard(
+        borderColor = SocPrimary.copy(alpha = 0.44f),
+        gradient = listOf(Color(0xFF0C1B2F), Color(0xFF0B1729)),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SocPrimary.copy(alpha = 0.16f))
+                    .border(1.dp, SocPrimary.copy(alpha = 0.28f), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(15.dp))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text("Resumo da semana", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Black)
+                Text(
+                    text = if (start != null && end != null) "${start.format(formatter)} - ${end.format(formatter)}" else "Semana",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SocOnSurfaceVariant
+                )
+            }
+            if (demo) DemoBadge()
+        }
+        if (outOfPeriod) {
+            Text(
+                "Data atual fora do período. Exibindo semana inicial.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFDE68A)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            days.take(7).forEach { day ->
+                WeekSummaryDay(
+                    day = day,
+                    selected = selectedDate == day.date,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekSummaryDay(
+    day: ShiftDay,
+    selected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val color = shiftColor(day.type)
+    Column(
+        modifier = modifier
+            .height(68.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) SocPrimary.copy(alpha = 0.14f) else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (selected) SocPrimary.copy(alpha = 0.44f) else Color.Transparent,
+                shape = RoundedCornerShape(9.dp)
+            )
+            .padding(vertical = 7.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            day.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.forLanguageTag("pt-BR")).take(3).replaceFirstChar { it.uppercase() },
+            style = MaterialTheme.typography.labelSmall,
+            color = SocOnSurfaceVariant,
+            maxLines = 1,
+            textAlign = TextAlign.Center
+        )
+        Text(day.date.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+        Box(modifier = Modifier.size(25.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+            Text(day.type.code, style = MaterialTheme.typography.labelSmall, color = shiftMarkerTextColor(day.type), fontWeight = FontWeight.Black, maxLines = 1)
+        }
+    }
+}
+
+@Composable
 private fun NocHeroTexture() {
     Canvas(modifier = Modifier.fillMaxWidth().height(172.dp)) {
-        val grid = Color.White.copy(alpha = 0.08f)
+        val grid = Color.White.copy(alpha = 0.06f)
         for (x in 0..size.width.toInt() step 42) {
             drawLine(grid, Offset(x.toFloat(), size.height * 0.12f), Offset(x.toFloat() + 72f, size.height), 0.8f)
         }
         for (i in 0..7) {
             val x = size.width * (0.12f + i * 0.11f)
             val y = size.height * (0.30f + (i % 3) * 0.16f)
-            drawCircle(Color(0xFF60A5FA).copy(alpha = 0.22f), radius = 4f, center = Offset(x, y))
-            drawCircle(Color.White.copy(alpha = 0.10f), radius = 16f, center = Offset(x, y), style = Stroke(width = 1f))
+            drawCircle(Color(0xFF60A5FA).copy(alpha = 0.14f), radius = 4f, center = Offset(x, y))
+            drawCircle(Color.White.copy(alpha = 0.07f), radius = 16f, center = Offset(x, y), style = Stroke(width = 1f))
         }
     }
 }
@@ -275,57 +463,64 @@ private fun NocHeroTexture() {
 private fun QuickEventsCard(
     nextShift: ShiftDay?,
     nextRest: ShiftDay?,
-    consecutive: Int,
-    pauseReminder: br.com.leorvergani.escalasoc.data.notifications.PauseReminder
+    consecutive: Int
 ) {
-    val pause = nextShift?.let { pauseReminder.scheduleFor(it) }
-    SocCard(borderColor = SocOutline.copy(alpha = 0.38f), containerColor = SocSurface.copy(alpha = 0.84f)) {
-        Text("Eventos da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-        EventLine("Próximo turno", nextShift)
-        EventLine("Próxima folga", nextRest)
-        pause?.let {
-            CompactInfoLine(
-                label = "Pausa",
-                value = "${it.start.format(TimeFormatter)} - ${it.end.format(TimeFormatter)} • ${it.reminder.offsetLabel()}",
-                color = SocTertiary
-            )
+    TodayCard(
+        borderColor = SocPrimary.copy(alpha = 0.40f),
+        gradient = listOf(Color(0xFF0B1A2E), Color(0xFF0B1729)),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Icon(Icons.Default.Checklist, contentDescription = null, tint = SocOnSurfaceVariant, modifier = Modifier.size(22.dp))
+            Text("Eventos da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Black)
         }
-        Text("Dias seguidos reais: $consecutive", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+        EventBullet(icon = Icons.Default.Schedule, text = nextShift.eventLabel(), color = SocTertiary)
+        EventBullet(icon = Icons.Default.Schedule, text = nextRest.eventLabel(), color = SocTertiary)
+        EventBullet(icon = Icons.Default.Bolt, text = "Dias seguidos: $consecutive", color = SocTertiary)
     }
 }
 
 @Composable
-private fun EventLine(label: String, day: ShiftDay?) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant, modifier = Modifier.weight(0.42f))
-        Text(
-            text = day?.let { "${it.date.format(DateTimeFormatter.ofPattern("dd/MM"))} • ${it.label}" } ?: "Não encontrado",
-            style = MaterialTheme.typography.bodyMedium,
-            color = day?.let { shiftColor(it.type) } ?: SocOnSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.58f)
-        )
+private fun EventBullet(icon: ImageVector, text: String, color: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun CompactInfoLine(label: String, value: String, color: Color) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant, modifier = Modifier.weight(0.42f))
+private fun PauseCard(pause: ScheduledPause?) {
+    pause ?: return
+    TodayCard(
+        borderColor = SocTertiary.copy(alpha = 0.44f),
+        gradient = listOf(Color(0xFF0B1A2E), Color(0xFF082521), Color(0xFF0B1B2C)),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(SocTertiary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Schedule, contentDescription = null, tint = SocTertiary, modifier = Modifier.size(17.dp))
+            }
+            Text("Pausas do próximo turno", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Black)
+        }
         Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = color,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.58f)
+            "${pause.start.format(TimeFormatter)} - ${pause.end.format(TimeFormatter)}",
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color(0xFF30F188),
+            fontWeight = FontWeight.Black
         )
+        Text(pause.compactOffsetLabel(), style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
     }
 }
-
 
 @Composable
 private fun ObservationsCard(day: ShiftDay?) {
@@ -351,11 +546,11 @@ private fun DemoPeriodSummary() {
 
 @Composable
 private fun PeriodSummary(title: String, subtitle: String, demo: Boolean, worked: Int, rest: Int, hours: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text(title, style = MaterialTheme.typography.labelLarge, color = SocOnSurfaceVariant, fontWeight = FontWeight.Black)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.titleSmall, color = SocOnSurfaceVariant, fontWeight = FontWeight.Black)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
             }
             if (demo) DemoBadge()
         }
@@ -393,46 +588,41 @@ private data class SummaryMetricSpec(val label: String, val value: String, val i
 private fun SummaryMetric(label: String, value: String, icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(PremiumShapes.cardSmall)
-            .background(SocSurfaceElevated.copy(alpha = 0.90f))
-            .border(1.dp, color.copy(alpha = 0.24f), PremiumShapes.cardSmall)
+            .height(118.dp)
+            .clip(TodayCardShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        color.copy(alpha = 0.12f),
+                        SocSurfaceElevated.copy(alpha = 0.92f)
+                    )
+                )
+            )
+            .border(1.dp, color.copy(alpha = 0.42f), TodayCardShape)
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         }
-        Text(value, style = MaterialTheme.typography.titleLarge, color = SocOnSurface, fontWeight = FontWeight.Black)
+        Text(value, style = MaterialTheme.typography.headlineSmall, color = SocOnSurface, fontWeight = FontWeight.Black)
         Text(label, style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
-        Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp)).background(color))
     }
 }
 
 @Composable
-private fun ImportVisualButton() {
+private fun ImportVisualButton(onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = Color.White.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        modifier = Modifier.clickable(onClick = onClick)
     ) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Importar escala", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
-    }
-}
-
-@Composable
-private fun ShiftBadge(type: ShiftType, color: Color) {
-    Box(
-        modifier = Modifier
-            .clip(PremiumShapes.chip)
-            .background(color.copy(alpha = 0.18f))
-            .border(1.dp, color.copy(alpha = 0.35f), PremiumShapes.chip)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(type.label, style = MaterialTheme.typography.labelSmall, color = SocOnPrimary, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -450,10 +640,32 @@ private fun DemoBadge() {
 }
 
 private val TimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+private val TodayCardShape = RoundedCornerShape(12.dp)
 
 private fun ScaleParseResult.periodLabel(): String {
     val start = periodStart ?: return "Escala processada"
     val end = periodEnd ?: return "Escala processada"
     val formatter = DateTimeFormatter.ofPattern("dd MMM", Locale.forLanguageTag("pt-BR"))
     return "${start.format(formatter)} - ${end.format(formatter)} ${end.year}"
+}
+
+private fun String?.initials(): String {
+    val clean = this?.trim().orEmpty()
+    return if (clean.isBlank()) "LV" else clean.take(2).uppercase(Locale.forLanguageTag("pt-BR"))
+}
+
+private fun ShiftDay?.eventLabel(): String {
+    return this?.let { "${it.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))} · ${it.label}" } ?: "Não encontrado"
+}
+
+private fun ScheduledPause.compactOffsetLabel(): String {
+    val minutesTotal = reminder.offsetMinutesAfterShiftStart
+    val hours = minutesTotal / 60
+    val minutes = minutesTotal % 60
+    val prefix = when {
+        hours > 0 && minutes > 0 -> "${hours}h${minutes.toString().padStart(2, '0')}"
+        hours > 0 -> "${hours}h"
+        else -> "${minutes} min"
+    }
+    return "$prefix após o início"
 }

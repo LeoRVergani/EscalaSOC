@@ -1,6 +1,13 @@
 package br.com.leorvergani.escalasoc.ui.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Notifications
@@ -27,12 +32,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,28 +47,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.BuildConfig
+import br.com.leorvergani.escalasoc.data.admin.AdminConfig
+import br.com.leorvergani.escalasoc.data.admin.AdminDropboxRepository
+import br.com.leorvergani.escalasoc.data.admin.AdminOneDriveRepository
+import br.com.leorvergani.escalasoc.data.admin.AdminStateStorage
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
 import br.com.leorvergani.escalasoc.data.notifications.offsetLabel
 import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
 import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
 import br.com.leorvergani.escalasoc.data.notifications.NotificationSettings
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAuthManager
+import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftGraphClient
 import br.com.leorvergani.escalasoc.data.update.AppUpdateManager
 import br.com.leorvergani.escalasoc.data.update.AppUpdateResult
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.domain.usecase.GenerateScaleAlertsUseCase
 import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
+import br.com.leorvergani.escalasoc.ui.components.CollaboratorAvatar
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SectionHeader
-import br.com.leorvergani.escalasoc.ui.components.SettingsCard
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
-import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
+import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import br.com.leorvergani.escalasoc.ui.theme.SocTertiary
 import kotlinx.coroutines.Dispatchers
@@ -107,23 +120,21 @@ fun SettingsScreen() {
             val hours = worked * 6
             val criticalAlerts = GenerateScaleAlertsUseCase()(result).count { it.severity.name == "CRITICO" }
 
-            SocCard(borderColor = SocPrimary.copy(alpha = 0.38f), containerColor = SocSurfaceElevated.copy(alpha = 0.88f)) {
+            SocCard(borderColor = SocPrimary.copy(alpha = 0.34f), containerColor = SocSurface.copy(alpha = 0.88f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier.size(58.dp).clip(CircleShape).background(SocPrimary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(result.selectedCollaborator.initials(), color = SocOnPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-                    }
+                    CollaboratorAvatar(
+                        initials = result.selectedCollaborator.initials(),
+                        modifier = Modifier.size(52.dp)
+                    )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Perfil selecionado", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                        Text(result.selectedCollaborator.orEmpty(), color = SocOnSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(result.selectedCollaborator.orEmpty(), color = SocOnSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("Escala salva no dispositivo", color = SocTertiary, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                Text("Período: ${result.periodStart} a ${result.periodEnd}", color = SocOnSurfaceVariant)
-                Text("Arquivo: ${result.fileName}", color = SocOnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Período: ${result.periodStart} a ${result.periodEnd}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Arquivo: ${result.fileName}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
             CollaboratorSelectorCard(
@@ -139,6 +150,9 @@ fun SettingsScreen() {
             }
 
         }
+
+
+        AdminScaleCard()
 
         NotificationSettingsCard(
             settings = notificationSettings,
@@ -174,6 +188,179 @@ fun SettingsScreen() {
             }
         )
     }
+}
+
+@Composable
+private fun AdminScaleCard() {
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val state = remember(context) { AdminStateStorage(context.applicationContext) }
+    val dropbox = remember(context) { AdminDropboxRepository(context.applicationContext) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var adminEmail by remember { mutableStateOf(state.adminEmail.orEmpty()) }
+    var message by remember { mutableStateOf("") }
+    var currentFound by remember { mutableStateOf(state.currentMonthFound) }
+    var previousFound by remember { mutableStateOf(state.previousMonthFound) }
+    var selectedFile by remember { mutableStateOf(state.selectedFileName.orEmpty()) }
+    var lastSearch by remember { mutableStateOf(state.lastOneDriveSearchLabel.orEmpty()) }
+    var preparedFilePath by remember { mutableStateOf(state.preparedDropboxFilePath.orEmpty()) }
+    var dropboxConnected by remember { mutableStateOf(dropbox.status().connected) }
+    var lastPublication by remember { mutableStateOf(dropbox.status().lastPublicationLabel.orEmpty()) }
+    var lastDropboxEvent by remember { mutableStateOf(state.lastDropboxEvent.orEmpty()) }
+    val authorized = adminEmail.isNotBlank()
+
+    fun refreshAdminState() {
+        adminEmail = state.adminEmail.orEmpty()
+        currentFound = state.currentMonthFound
+        previousFound = state.previousMonthFound
+        selectedFile = state.selectedFileName.orEmpty()
+        lastSearch = state.lastOneDriveSearchLabel.orEmpty()
+        preparedFilePath = state.preparedDropboxFilePath.orEmpty()
+        val status = dropbox.status()
+        dropboxConnected = status.connected
+        lastPublication = status.lastPublicationLabel.orEmpty()
+        lastDropboxEvent = state.lastDropboxEvent.orEmpty()
+    }
+
+    LaunchedEffect(Unit) {
+        refreshAdminState()
+    }
+
+    DisposableEffect(state, dropbox) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            mainHandler.post { refreshAdminState() }
+        }
+        state.registerChangeListener(listener)
+        onDispose {
+            state.unregisterChangeListener(listener)
+        }
+    }
+
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.22f)) {
+        Text("Administração da escala", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        if (!authorized) {
+            if (message.isNotBlank()) Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            TextButton(
+                onClick = {
+                    if (activity == null) {
+                        message = "Não foi possível abrir o login Microsoft."
+                        return@TextButton
+                    }
+                    message = "Abrindo login Microsoft..."
+                    scope.launch {
+                        val resultMessage = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val auth = MicrosoftAuthManager(activity)
+                                val account = auth.adminSignIn()
+                                val token = auth.adminAccessToken()
+                                val graphAccount = runCatching { MicrosoftGraphClient().me(token) }.getOrNull()
+                                val email = (graphAccount?.username ?: account.username).orEmpty().lowercase()
+                                if (email.isBlank()) {
+                                    "Não foi possível validar a conta ADM." to ""
+                                } else if (AdminConfig.ALLOWED_ADMIN_EMAILS.any { it.lowercase() == email }) {
+                                    state.adminEmail = email
+                                    "Modo ADM liberado." to email
+                                } else {
+                                    "Esta conta não possui permissão de administrador." to ""
+                                }
+                            }.getOrElse { error ->
+                                (error.message ?: "Não foi possível validar a conta ADM.") to ""
+                            }
+                        }
+                        message = resultMessage.first
+                        adminEmail = resultMessage.second
+                    }
+                }
+            ) { Text("Entrar como ADM", color = SocPrimary) }
+        } else {
+            Text("Modo ADM liberado.", color = SocTertiary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            Text("Conta ADM: $adminEmail", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("OneDrive ADM: conectado", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Dropbox ADM: ${if (dropboxConnected) "conectado" else "desconectado"}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Mês atual: ${if (currentFound) "encontrado" else "não encontrado"}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Mês anterior: ${if (previousFound) "encontrado" else "não encontrado"}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (selectedFile.isNotBlank()) Text("Arquivo selecionado: $selectedFile", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (lastSearch.isNotBlank()) Text("Última busca OneDrive: $lastSearch", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (lastPublication.isNotBlank()) Text("Última publicação Dropbox: $lastPublication", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (lastDropboxEvent.isNotBlank()) Text("Último evento Dropbox: $lastDropboxEvent", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (message.isNotBlank()) Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+
+            TextButton(onClick = {
+                if (activity == null) {
+                    message = "Função disponível apenas para administrador."
+                    return@TextButton
+                }
+                message = "Buscando escala no OneDrive ADM..."
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val token = MicrosoftAuthManager(activity).adminAccessToken()
+                            AdminOneDriveRepository(context).importCurrentMonthScale(token)
+                        }.getOrElse { error ->
+                            br.com.leorvergani.escalasoc.data.admin.AdminOneDriveImportResult(false, error.message ?: "Falha ao buscar escala no OneDrive ADM.", false, false, null, null, "")
+                        }
+                    }
+                    currentFound = result.currentMonthFound
+                    previousFound = result.previousMonthFound
+                    selectedFile = result.selectedFileName.orEmpty()
+                    lastSearch = result.lastSearchLabel
+                    preparedFilePath = result.preparedDropboxFile?.absolutePath.orEmpty()
+                    message = result.message
+                }
+            }) { Text("Buscar escala no OneDrive ADM", color = SocPrimary) }
+
+            TextButton(onClick = {
+                runCatching { context.startActivity(dropbox.buildAuthIntent()) }
+                    .onSuccess { message = "Conclua a conexão Dropbox no navegador e volte ao app." }
+                    .onFailure { message = it.message ?: "Não foi possível conectar Dropbox ADM." }
+                dropboxConnected = dropbox.status().connected
+                lastDropboxEvent = state.lastDropboxEvent.orEmpty()
+            }) { Text("Conectar Dropbox ADM", color = SocPrimary) }
+
+            TextButton(
+                enabled = preparedFilePath.isNotBlank() && dropboxConnected,
+                onClick = {
+                    message = "Publicando escala no Dropbox..."
+                    scope.launch {
+                        val publishMessage = withContext(Dispatchers.IO) {
+                            runCatching { dropbox.uploadPreparedScale(java.io.File(preparedFilePath)) }
+                                .getOrElse { "Não foi possível publicar a escala no Dropbox." }
+                        }
+                        message = publishMessage
+                        dropboxConnected = dropbox.status().connected
+                        lastPublication = dropbox.status().lastPublicationLabel.orEmpty()
+                        lastDropboxEvent = state.lastDropboxEvent.orEmpty()
+                    }
+                }
+            ) { Text("Publicar escala no Dropbox", color = if (preparedFilePath.isNotBlank() && dropboxConnected) SocPrimary else SocOnSurfaceVariant) }
+
+            TextButton(onClick = {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        runCatching { activity?.let { MicrosoftAuthManager(it).signOut() } }
+                        state.clearAdmin()
+                    }
+                    adminEmail = ""
+                    message = ""
+                    currentFound = false
+                    previousFound = false
+                    selectedFile = ""
+                    lastSearch = ""
+                    preparedFilePath = ""
+                    dropboxConnected = false
+                    lastPublication = ""
+                    lastDropboxEvent = ""
+                }
+            }) { Text("Sair do modo ADM", color = SocPrimary) }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -343,7 +530,11 @@ private fun ProfileMetricsRow(worked: Int, rest: Int, hours: Int) {
 @Composable
 private fun ProfileMetric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.clip(PremiumShapes.cardSmall).background(SocSurfaceElevated).padding(10.dp),
+        modifier = modifier
+            .clip(PremiumShapes.cardSmall)
+            .background(SocSurfaceElevated.copy(alpha = 0.62f))
+            .border(1.dp, SocPrimary.copy(alpha = 0.18f), PremiumShapes.cardSmall)
+            .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, color = SocOnSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

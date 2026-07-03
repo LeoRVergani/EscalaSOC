@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,8 +48,8 @@ fun SelectedCollaboratorBadge(
     Row(
         modifier = modifier
             .clip(PremiumShapes.chip)
-            .background(SocPrimary.copy(alpha = 0.14f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.35f), PremiumShapes.chip)
+            .background(SocPrimary.copy(alpha = 0.12f))
+            .border(1.dp, SocPrimary.copy(alpha = 0.30f), PremiumShapes.chip)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -55,7 +57,7 @@ fun SelectedCollaboratorBadge(
         CollaboratorAvatar(initials = name.initials())
         if (name != null) {
             Spacer(Modifier.width(7.dp))
-            Text(name, style = MaterialTheme.typography.labelMedium, color = SocPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.labelMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -67,10 +69,10 @@ fun CollaboratorSelectorCard(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    SocCard(modifier = modifier, borderColor = SocPrimary.copy(alpha = 0.35f)) {
-        Text("Trocar técnico/analista", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+    SocCard(modifier = modifier, borderColor = SocPrimary.copy(alpha = 0.30f)) {
+        Text("Trocar analista", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CollaboratorAvatar(initials = selectedCollaborator.initials(), modifier = Modifier.size(42.dp))
+            CollaboratorAvatar(initials = selectedCollaborator.initials(), modifier = Modifier.size(40.dp))
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(selectedCollaborator.orEmpty().ifBlank { "Nenhum técnico selecionado" }, style = MaterialTheme.typography.titleMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -154,10 +156,10 @@ fun CollaboratorChip(
     val color = if (selected) SocPrimary else SocOnSurfaceVariant
     Row(
         modifier = modifier
-            .height(38.dp)
+            .height(36.dp)
             .clip(PremiumShapes.chip)
-            .background(color.copy(alpha = if (selected) 0.18f else 0.08f))
-            .border(1.dp, if (selected) SocPrimary else SocOutline.copy(alpha = 0.65f), PremiumShapes.chip)
+            .background(if (selected) SocPrimary.copy(alpha = 0.18f) else SocSurfaceElevated.copy(alpha = 0.62f))
+            .border(1.dp, if (selected) SocPrimary.copy(alpha = 0.55f) else SocOutline.copy(alpha = 0.38f), PremiumShapes.chip)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +171,21 @@ fun CollaboratorChip(
 
 @Composable
 fun CollaboratorAvatar(initials: String, modifier: Modifier = Modifier.size(26.dp)) {
-    Box(modifier = modifier.clip(CircleShape).background(SocPrimary), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        SocPrimary.copy(alpha = 0.78f),
+                        Color(0xFF1D4ED8).copy(alpha = 0.72f),
+                        Color(0xFF6D28D9).copy(alpha = 0.56f)
+                    )
+                )
+            )
+            .border(1.dp, SocPrimary.copy(alpha = 0.24f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
         Text(initials.ifBlank { "AS" }, color = SocOnPrimary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
 }

@@ -60,7 +60,6 @@ import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
-import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -129,18 +128,18 @@ private fun AlertsHero(result: ScaleParseResult, alerts: List<ShiftAlert>) {
     Surface(
         shape = PremiumShapes.cardLarge,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.34f)),
+        border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.30f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
             modifier = Modifier
-                .background(Brush.linearGradient(listOf(Color(0xFF0B2A61), Color(0xFF111827), Color(0xFF25115A))))
+                .background(Brush.linearGradient(listOf(Color(0xFF0B274F), Color(0xFF111A31), Color(0xFF24104D))))
                 .padding(18.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Alertas da escala", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                        Text("Alertas da escala", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                         Text("${alerts.size} itens gerados pela escala real", color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.bodySmall)
                     }
                     CountBadge(alerts.size)
@@ -155,7 +154,12 @@ private fun AlertsHero(result: ScaleParseResult, alerts: List<ShiftAlert>) {
 @Composable
 private fun CountBadge(count: Int) {
     Box(
-        modifier = Modifier.clip(PremiumShapes.chip).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.22f), PremiumShapes.chip).padding(horizontal = 10.dp, vertical = 5.dp)
+        modifier = Modifier
+            .size(46.dp)
+            .clip(PremiumShapes.cardSmall)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), PremiumShapes.cardSmall),
+        contentAlignment = Alignment.Center
     ) {
         Text("$count", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
     }
@@ -188,13 +192,17 @@ private fun AlertSummaryRow(alerts: List<ShiftAlert>) {
 @Composable
 private fun AlertSummaryCard(item: SummarySpec, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.clip(PremiumShapes.cardMedium).background(SocSurfaceElevated.copy(alpha = 0.90f)).border(1.dp, item.color.copy(alpha = 0.32f), PremiumShapes.cardMedium).padding(12.dp),
+        modifier = modifier
+            .clip(PremiumShapes.cardMedium)
+            .background(alertSummaryBrush(item.color))
+            .border(1.dp, item.color.copy(alpha = 0.46f), PremiumShapes.cardMedium)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(modifier = Modifier.size(30.dp).clip(CircleShape).background(item.color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(31.dp).clip(CircleShape).background(item.color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Text(item.count.toString(), color = item.color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
         }
-        Text(item.label, color = SocOnSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(item.label, color = SocOnSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -228,18 +236,18 @@ private fun PremiumAlertCard(alert: ShiftAlert, result: ScaleParseResult) {
     Surface(
         shape = PremiumShapes.cardMedium,
         color = SocSurface.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.32f)),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.24f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Box(modifier = Modifier.width(7.dp).fillMaxHeight().background(color))
+            Box(modifier = Modifier.width(6.dp).fillMaxHeight().background(color))
             Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)).border(1.dp, color.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(alertIcon(alert.severity), contentDescription = null, tint = color, modifier = Modifier.size(21.dp))
+                Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.26f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(alertIcon(alert.severity), contentDescription = null, tint = color, modifier = Modifier.size(19.dp))
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                        Text(alert.title, color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(alert.title, color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Spacer(Modifier.size(8.dp))
                         SeverityBadge(alert.severity)
                     }
@@ -304,6 +312,13 @@ private fun formatAlertMessage(alert: ShiftAlert): String {
 }
 
 private data class SummarySpec(val label: String, val count: Int, val color: Color)
+
+private fun alertSummaryBrush(color: Color): Brush = Brush.linearGradient(
+    listOf(
+        color.copy(alpha = 0.20f),
+        SocSurface.copy(alpha = 0.94f)
+    )
+)
 
 private enum class AlertFilter(val label: String, val color: Color) {
     TODOS("Todos", SocPrimary),

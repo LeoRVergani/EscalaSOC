@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -100,7 +99,7 @@ fun CalendarMonthView(
         }
         HorizontalDivider(color = SocOutline.copy(alpha = 0.22f), thickness = 0.5.dp)
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(14.dp))
         CalendarLegend()
     }
 }
@@ -151,14 +150,22 @@ private fun DayCell(
                 color = if (isSelected) SocOnPrimary else SocOnSurface
             )
             if (shiftDay != null) {
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(4.dp))
                 Box(
                     modifier = Modifier
-                        .width(24.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(if (isSelected) SocOnPrimary else shiftColor(shiftDay.type))
-                )
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) SocOnPrimary else shiftColor(shiftDay.type)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = shiftDay.type.code,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSelected) SocPrimary else shiftMarkerTextColor(shiftDay.type),
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

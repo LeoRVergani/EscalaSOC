@@ -14,13 +14,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +50,7 @@ import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.WeatherMiniCard
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
+import br.com.leorvergani.escalasoc.ui.components.shiftMarkerTextColor
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
@@ -99,9 +98,9 @@ private fun RealCalendarContent(result: ScaleParseResult) {
 
     Spacer(Modifier.height(12.dp))
     PeriodCalendarView(days = result.days, selectedDay = selectedDay, onDayClick = { selectedDay = it })
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(8.dp))
     LegendChip(onClick = { showLegend = true })
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(10.dp))
     selectedDay?.let { RealDayDetailCard(it) }
     if (showLegend) {
         LegendDialog(onDismiss = { showLegend = false })
@@ -136,7 +135,7 @@ private fun DemoCalendarContent() {
 
     Spacer(Modifier.height(16.dp))
     CalendarMonthView(yearMonth = yearMonth, days = days, selectedDay = selectedDay, onDayClick = { day -> if (day != null) selectedDay = day })
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(12.dp))
     ScheduleDetailCard(day = selectedDay)
 }
 
@@ -183,14 +182,22 @@ private fun PeriodDayCell(day: ShiftDay, selected: Boolean, modifier: Modifier =
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
                 color = if (selected) SocOnPrimary else SocOnSurface
             )
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(4.dp))
             Box(
                 modifier = Modifier
-                    .width(24.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(if (selected) SocOnPrimary else shiftColor(day.type))
-            )
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) SocOnPrimary else shiftColor(day.type)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = day.type.code,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) SocPrimary else shiftMarkerTextColor(day.type),
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -200,15 +207,29 @@ private fun RealDayDetailCard(day: ShiftDay) {
     val color = shiftColor(day.type)
     val context = LocalContext.current
     val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
-    SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = SocPrimary.copy(alpha = 0.08f)) {
+    SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = br.com.leorvergani.escalasoc.ui.theme.SocSurface.copy(alpha = 0.88f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(PremiumShapes.cardSmall).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(color))
+            Box(Modifier.size(48.dp).clip(PremiumShapes.cardSmall).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = day.type.code,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = shiftMarkerTextColor(day.type),
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1
+                    )
+                }
             }
             Spacer(Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(day.dayOfWeek.uppercase(Locale.forLanguageTag("pt-BR")), style = MaterialTheme.typography.labelMedium, color = SocOnSurfaceVariant)
-                Text(day.date.format(DateTimeFormatter.ofPattern("dd 'de' MMMM 'de' yyyy", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.titleLarge, color = SocOnSurface)
+                Text(
+                    day.date.format(DateTimeFormatter.ofPattern("dd 'de' MMM yyyy", Locale.forLanguageTag("pt-BR"))),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SocOnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         HorizontalDivider(color = SocOutline.copy(alpha = 0.28f))

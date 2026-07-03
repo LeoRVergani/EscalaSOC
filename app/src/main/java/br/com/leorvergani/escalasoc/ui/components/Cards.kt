@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -59,11 +60,21 @@ fun BaseSocCard(
         modifier = modifier
             .fillMaxWidth()
             .border(1.dp, borderColor, PremiumShapes.cardMedium),
-        colors = CardDefaults.cardColors(containerColor = SocSurface),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         shape = PremiumShapes.cardMedium
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            SocSurface.copy(alpha = 0.96f),
+                            SocSurfaceSoft.copy(alpha = 0.90f)
+                        )
+                    )
+                )
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content
         )

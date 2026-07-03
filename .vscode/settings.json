@@ -1,0 +1,8 @@
+{
+  "terminal.integrated.env.linux": {
+    "ANDROID_HOME": "/home/lvergani/Android/Sdk",
+    "ANDROID_SDK_ROOT": "/home/lvergani/Android/Sdk",
+    "PATH": "/home/lvergani/Android/Sdk/platform-tools:/home/lvergani/Android/Sdk/emulator:${env:PATH}"
+  },
+  "java.configuration.updateBuildConfiguration": "automatic"
+}

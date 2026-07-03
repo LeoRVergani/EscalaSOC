@@ -49,6 +49,7 @@ import br.com.leorvergani.escalasoc.ui.theme.ShiftNoite
 import br.com.leorvergani.escalasoc.ui.theme.ShiftTarde
 import br.com.leorvergani.escalasoc.ui.theme.SocGray
 import br.com.leorvergani.escalasoc.ui.theme.SocMuted
+import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 
 @Composable
 fun StatusDot(color: Color, modifier: Modifier = Modifier) {
@@ -93,8 +94,8 @@ fun IconBadge(
         modifier = modifier
             .size(38.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.24f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -160,4 +161,13 @@ fun alertIcon(severity: ShiftAlert.Severity): ImageVector = when (severity) {
 fun mutedShiftColor(type: ShiftType): Color = when (type) {
     ShiftType.INDEFINIDO -> SocGray
     else -> shiftColor(type)
+}
+
+fun shiftMarkerTextColor(type: ShiftType): Color = when (type) {
+    ShiftType.MANHA,
+    ShiftType.TARDE,
+    ShiftType.FOLGA,
+    ShiftType.FERIAS,
+    ShiftType.BH -> Color(0xFF07111F)
+    else -> SocOnPrimary
 }

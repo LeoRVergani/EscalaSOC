@@ -143,16 +143,20 @@ fun SocCard(
         modifier = modifier.fillMaxWidth(),
         shape = PremiumShapes.cardMedium,
         colors = CardDefaults.cardColors(
-            containerColor = containerColor,
+            containerColor = Color.Transparent,
             contentColor = contentColor
         ),
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier
+                .fillMaxWidth()
                 .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.035f), SocPrimary.copy(alpha = 0.018f))
+                    Brush.linearGradient(
+                        colors = listOf(
+                            containerColor.copy(alpha = 0.96f),
+                            SocSurfaceElevated.copy(alpha = 0.92f)
+                        )
                     )
                 )
                 .padding(16.dp),
@@ -176,7 +180,7 @@ fun ScheduleDetailCard(day: ShiftDay) {
         )
         Text(
             text = day.date.fullDateLabel(),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             color = SocOnSurface
         )
 
@@ -188,11 +192,17 @@ fun ScheduleDetailCard(day: ShiftDay) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(PremiumShapes.cardSmall)
+                    .clip(CircleShape)
                     .background(accentColor.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(shiftIcon(day.type), contentDescription = null, tint = accentColor)
+                Text(
+                    text = day.type.code,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = shiftMarkerTextColor(day.type),
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
             }
             Spacer(Modifier.width(16.dp))
             Column {
