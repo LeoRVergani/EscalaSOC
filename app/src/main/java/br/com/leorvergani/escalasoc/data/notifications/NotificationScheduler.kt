@@ -60,7 +60,7 @@ class NotificationScheduler(context: Context) {
                 requestCode = requestCode(day, 1),
                 triggerAt = tomorrowNoticeAt,
                 title = "Amanhã você trabalha ${day.type.shiftText()}",
-                message = "Turno: ${day.timeLabel}. Técnico: $collaborator."
+                message = "Turno: ${day.timeLabel}. Analista: $collaborator."
             )
         }
         if (!day.type.isWorkShift && day.type != ShiftType.INDEFINIDO && settings.notifyTomorrowRest) {

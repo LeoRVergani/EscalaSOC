@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,21 +47,30 @@ fun SelectedCollaboratorBadge(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    val name = collaborator?.takeIf { it.isNotBlank() }
+    val name = collaborator.orEmpty().ifBlank { "Perfil" }
     Row(
         modifier = modifier
-            .clip(PremiumShapes.chip)
-            .background(SocPrimary.copy(alpha = 0.12f))
-            .border(1.dp, SocPrimary.copy(alpha = 0.30f), PremiumShapes.chip)
+            .clip(RoundedCornerShape(999.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        CollaboratorAvatar(initials = name.initials())
-        if (name != null) {
-            Spacer(Modifier.width(7.dp))
-            Text(name, style = MaterialTheme.typography.labelMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        CollaboratorAvatar(initials = name.initials(), modifier = Modifier.size(28.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelMedium,
+            color = SocOnSurface,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Icon(
+            Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = SocOnSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -75,7 +87,7 @@ fun CollaboratorSelectorCard(
             CollaboratorAvatar(initials = selectedCollaborator.initials(), modifier = Modifier.size(40.dp))
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(selectedCollaborator.orEmpty().ifBlank { "Nenhum técnico selecionado" }, style = MaterialTheme.typography.titleMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(selectedCollaborator.orEmpty().ifBlank { "Nenhum analista selecionado" }, style = MaterialTheme.typography.titleMedium, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("A seleção vale para Hoje, Escala, Alertas, Importar e Perfil.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
             }
         }
@@ -107,7 +119,7 @@ fun CollaboratorPickerDialog(
         containerColor = SocSurface,
         titleContentColor = SocOnSurface,
         textContentColor = SocOnSurfaceVariant,
-        title = { Text("Selecionar técnico/analista", style = MaterialTheme.typography.titleLarge, color = SocOnSurface) },
+        title = { Text("Selecionar analista", style = MaterialTheme.typography.titleLarge, color = SocOnSurface) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(

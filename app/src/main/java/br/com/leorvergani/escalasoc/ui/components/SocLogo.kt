@@ -77,7 +77,7 @@ fun SocAppTitle(
         )
         Spacer(Modifier.width(4.dp))
         Text(
-            text = "SOC",
+            text = "ICI",
             style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             color = SocPrimary,
             fontWeight = FontWeight.Black

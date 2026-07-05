@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
+import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
@@ -151,20 +153,21 @@ private fun DayCell(
             )
             if (shiftDay != null) {
                 Spacer(Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) SocOnPrimary else shiftColor(shiftDay.type)),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    shape = PremiumShapes.chip,
+                    color = if (isSelected) SocOnPrimary else shiftColor(shiftDay.type),
+                    modifier = Modifier.height(20.dp)
                 ) {
-                    Text(
-                        text = shiftDay.type.code,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) SocPrimary else shiftMarkerTextColor(shiftDay.type),
-                        fontWeight = FontWeight.Black,
-                        maxLines = 1
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = shiftDay.type.code,
+                            modifier = Modifier.padding(horizontal = 7.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) SocPrimary else shiftMarkerTextColor(shiftDay.type),
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -211,11 +214,7 @@ private fun LegendItem(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (type == ShiftType.FOLGA) {
-            Box(modifier = Modifier.size(10.dp).border(1.dp, SocOnSurfaceVariant, CircleShape))
-        } else {
-            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(shiftColor(type)))
-        }
+        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(shiftColor(type)))
         Spacer(Modifier.width(7.dp))
         Column {
             Text(

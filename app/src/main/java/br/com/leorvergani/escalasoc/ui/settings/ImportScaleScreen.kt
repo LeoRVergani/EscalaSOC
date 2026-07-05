@@ -85,7 +85,7 @@ private val scaleMimeTypes = arrayOf(
 )
 
 @Composable
-fun ImportScaleScreen() {
+fun ImportScaleScreen(onOpenPlantao: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(context) { FileImportRepository(context.applicationContext) }
@@ -185,7 +185,7 @@ fun ImportScaleScreen() {
     }
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
-        PremiumHeader()
+        PremiumHeader(onOpenPlantao = onOpenPlantao)
 
         Text(
                 text = "Importar escala",

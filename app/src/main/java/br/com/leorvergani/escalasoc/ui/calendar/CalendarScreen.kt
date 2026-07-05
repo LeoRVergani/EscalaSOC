@@ -19,12 +19,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,9 +49,7 @@ import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
-import br.com.leorvergani.escalasoc.ui.components.CalendarMonthView
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
-import br.com.leorvergani.escalasoc.ui.components.ScheduleDetailCard
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.WeatherMiniCard
@@ -58,6 +62,8 @@ import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
 import br.com.leorvergani.escalasoc.ui.theme.SocOutline
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
+import br.com.leorvergani.escalasoc.ui.theme.SocSurface
+import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -66,11 +72,11 @@ import java.util.Locale
 private val weekHeaders = listOf("DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB")
 
 @Composable
-fun CalendarScreen() {
+fun CalendarScreen(onOpenPlantao: () -> Unit = {}) {
     val parseResult = ScaleSession.lastParseResult
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
-        PremiumHeader()
+        PremiumHeader(onOpenPlantao = onOpenPlantao)
         if (parseResult == null || parseResult.days.isEmpty()) {
             DemoCalendarContent()
         } else {
@@ -82,122 +88,223 @@ fun CalendarScreen() {
 @Composable
 private fun RealCalendarContent(result: ScaleParseResult) {
     var selectedDay by remember(result) { mutableStateOf(result.bestInitialSelectedDay()) }
+    var selectedDate by remember(result) { mutableStateOf(selectedDay?.date ?: result.periodStart ?: LocalDate.now()) }
+    var visibleMonth by remember(result) { mutableStateOf(YearMonth.from(selectedDate)) }
     var showLegend by remember { mutableStateOf(false) }
+    val daysByDate = remember(result) { result.days.associateBy { it.date } }
+    val firstMonth = result.periodStart?.let { YearMonth.from(it) } ?: visibleMonth
+    val lastMonth = result.periodEnd?.let { YearMonth.from(it) } ?: visibleMonth
 
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = result.periodTitle(),
-            style = MaterialTheme.typography.headlineSmall,
-            color = SocOnBackground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        RealBadge(result.selectedCollaborator.orEmpty())
-    }
-
-    Spacer(Modifier.height(12.dp))
-    PeriodCalendarView(days = result.days, selectedDay = selectedDay, onDayClick = { selectedDay = it })
+    CalendarMonthHeader(
+        visibleMonth = visibleMonth,
+        period = result.periodRangeLabel(),
+        canGoPrevious = visibleMonth.isAfter(firstMonth),
+        canGoNext = visibleMonth.isBefore(lastMonth),
+        onPrevious = { visibleMonth = visibleMonth.minusMonths(1) },
+        onNext = { visibleMonth = visibleMonth.plusMonths(1) }
+    )
     Spacer(Modifier.height(8.dp))
-    LegendChip(onClick = { showLegend = true })
-    Spacer(Modifier.height(10.dp))
-    selectedDay?.let { RealDayDetailCard(it) }
+    PeriodCalendarView(
+        yearMonth = visibleMonth,
+        daysByDate = daysByDate,
+        selectedDate = selectedDate,
+        onDateClick = { date ->
+            selectedDate = date
+            selectedDay = daysByDate[date]
+        }
+    )
+    Spacer(Modifier.height(6.dp))
+    LegendChip(expanded = showLegend, onClick = { showLegend = !showLegend })
     if (showLegend) {
-        LegendDialog(onDismiss = { showLegend = false })
+        Spacer(Modifier.height(6.dp))
+        InlineLegendCard()
+    }
+    Spacer(Modifier.height(8.dp))
+    selectedDay?.let { RealDayDetailCard(it) }
+}
+
+@Composable
+private fun CalendarMonthHeader(
+    visibleMonth: YearMonth,
+    period: String,
+    canGoPrevious: Boolean,
+    canGoNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        MonthNavButton(enabled = canGoPrevious, onClick = onPrevious, previous = true)
+        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = visibleMonth.format(DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale.forLanguageTag("pt-BR")))
+                    .replaceFirstChar { it.uppercase(Locale.forLanguageTag("pt-BR")) },
+                style = MaterialTheme.typography.headlineSmall,
+                color = SocOnBackground,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = period,
+                style = MaterialTheme.typography.labelSmall,
+                color = SocOnSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+        MonthNavButton(enabled = canGoNext, onClick = onNext, previous = false)
+    }
+}
+
+@Composable
+private fun MonthNavButton(enabled: Boolean, onClick: () -> Unit, previous: Boolean) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = SocSurface.copy(alpha = if (enabled) 0.70f else 0.24f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SocOutline.copy(alpha = if (enabled) 0.42f else 0.18f)),
+        modifier = Modifier.size(42.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (previous) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
+                contentDescription = if (previous) "Mês anterior" else "Próximo mês",
+                tint = SocOnSurface.copy(alpha = if (enabled) 0.88f else 0.34f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 
 @Composable
 private fun DemoCalendarContent() {
-    val yearMonth = YearMonth.of(2026, 7)
+    val yearMonth = remember { YearMonth.of(2026, 7) }
     val days = remember { fakeJulyDays() }
-    var selectedDay by remember { mutableStateOf(days.first { it.date.dayOfMonth == 14 }) }
+    val daysByDate = remember(days) { days.associateBy { it.date } }
+    var selectedDate by remember { mutableStateOf(LocalDate.of(2026, 7, 14)) }
+    var showLegend by remember { mutableStateOf(false) }
 
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = "Julho de 2026",
-            style = MaterialTheme.typography.headlineSmall,
-            color = SocOnBackground,
-            modifier = Modifier.weight(1f)
-        )
-        DemoBadge()
-    }
-
-    Spacer(Modifier.height(12.dp))
     SocCard(borderColor = SocPrimary.copy(alpha = 0.35f)) {
-        Text("Demonstração", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
-        Text(
-            text = "Importe e analise uma escala para preencher este calendário com dados reais. Os dias abaixo são apenas um mock visual.",
-            style = MaterialTheme.typography.bodySmall,
-            color = SocOnSurfaceVariant
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Demonstração", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+                Text(
+                    text = "Importe e analise uma escala para preencher este calendário com dados reais. Os dias abaixo são apenas um mock visual.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SocOnSurfaceVariant
+                )
+            }
+            DemoBadge()
+        }
     }
 
     Spacer(Modifier.height(16.dp))
-    CalendarMonthView(yearMonth = yearMonth, days = days, selectedDay = selectedDay, onDayClick = { day -> if (day != null) selectedDay = day })
-    Spacer(Modifier.height(12.dp))
-    ScheduleDetailCard(day = selectedDay)
+    CalendarMonthHeader(
+        visibleMonth = yearMonth,
+        period = "Prévia sem escala importada",
+        canGoPrevious = false,
+        canGoNext = false,
+        onPrevious = {},
+        onNext = {}
+    )
+    Spacer(Modifier.height(8.dp))
+    PeriodCalendarView(
+        yearMonth = yearMonth,
+        daysByDate = daysByDate,
+        selectedDate = selectedDate,
+        onDateClick = { selectedDate = it }
+    )
+    Spacer(Modifier.height(6.dp))
+    LegendChip(expanded = showLegend, onClick = { showLegend = !showLegend })
+    if (showLegend) {
+        Spacer(Modifier.height(6.dp))
+        InlineLegendCard()
+    }
+    Spacer(Modifier.height(8.dp))
+    daysByDate[selectedDate]?.let { RealDayDetailCard(it) }
 }
 
 @Composable
 private fun PeriodCalendarView(
-    days: List<ShiftDay>,
-    selectedDay: ShiftDay?,
-    onDayClick: (ShiftDay) -> Unit
+    yearMonth: YearMonth,
+    daysByDate: Map<LocalDate, ShiftDay>,
+    selectedDate: LocalDate?,
+    onDateClick: (LocalDate) -> Unit
 ) {
+    val firstDay = yearMonth.atDay(1)
+    val startOffset = firstDay.dayOfWeek.value.rem(7)
+    val daysInMonth = yearMonth.lengthOfMonth()
+    val rows = (startOffset + daysInMonth + 6) / 7
+
     Column {
-        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp, top = 8.dp)) {
             weekHeaders.forEach { header ->
-                Text(header, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = SocOnSurfaceVariant)
+                Text(
+                    header,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                    color = SocOnSurfaceVariant
+                )
             }
         }
-        val startOffset = days.firstOrNull()?.date?.dayOfWeek?.value?.rem(7) ?: 0
-        val cells = List(startOffset) { null } + days
-        cells.chunked(7).forEach { week ->
-            HorizontalDivider(color = SocOutline.copy(alpha = 0.22f), thickness = 0.5.dp)
+        repeat(rows) { row ->
             Row(modifier = Modifier.fillMaxWidth()) {
-                week.forEach { day ->
-                    if (day == null) {
-                        Spacer(Modifier.weight(1f).aspectRatio(1f))
-                    } else {
-                        PeriodDayCell(day = day, selected = selectedDay?.date == day.date, modifier = Modifier.weight(1f), onClick = { onDayClick(day) })
-                    }
+                repeat(7) { column ->
+                    val dayNumber = row * 7 + column - startOffset + 1
+                    val date = if (dayNumber in 1..daysInMonth) yearMonth.atDay(dayNumber) else null
+                    PeriodDayCell(
+                        date = date,
+                        day = date?.let { daysByDate[it] },
+                        selected = selectedDate == date,
+                        modifier = Modifier.weight(1f),
+                        onClick = { if (date != null) onDateClick(date) }
+                    )
                 }
-                repeat(7 - week.size) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
             }
         }
-        HorizontalDivider(color = SocOutline.copy(alpha = 0.22f), thickness = 0.5.dp)
     }
 }
 
 @Composable
-private fun PeriodDayCell(day: ShiftDay, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier = modifier.aspectRatio(1f).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun PeriodDayCell(
+    date: LocalDate?,
+    day: ShiftDay?,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    if (date == null) {
+        Spacer(modifier = modifier.height(56.dp))
+        return
+    }
+    val markerColor = day?.let { shiftColor(it.type) } ?: SocOnSurfaceVariant.copy(alpha = 0.46f)
+    Box(modifier = modifier.height(56.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         if (selected) {
-            Box(modifier = Modifier.fillMaxSize(0.78f).clip(CircleShape).background(SocPrimary))
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(SocPrimary)
+            )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(
-                text = day.date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
+                text = date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
                 color = if (selected) SocOnPrimary else SocOnSurface
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(5.dp))
             Box(
                 modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) SocOnPrimary else shiftColor(day.type)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = day.type.code,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) SocPrimary else shiftMarkerTextColor(day.type),
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1
-                )
-            }
+                    .size(width = 28.dp, height = 5.dp)
+                    .clip(PremiumShapes.chip)
+                    .background(if (selected) SocOnPrimary else markerColor)
+            )
         }
     }
 }
@@ -207,14 +314,27 @@ private fun RealDayDetailCard(day: ShiftDay) {
     val color = shiftColor(day.type)
     val context = LocalContext.current
     val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
-    SocCard(borderColor = color.copy(alpha = 0.42f), containerColor = br.com.leorvergani.escalasoc.ui.theme.SocSurface.copy(alpha = 0.88f)) {
+    SocCard(borderColor = color.copy(alpha = 0.40f), containerColor = SocSurface.copy(alpha = 0.88f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(PremiumShapes.cardSmall).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(46.dp).clip(PremiumShapes.cardSmall).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(1.4.dp, Color.White.copy(alpha = 0.86f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
                         text = day.type.code,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = shiftMarkerTextColor(day.type),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.92f),
+                                offset = Offset(0f, 1.5f),
+                                blurRadius = 3.2f
+                            )
+                        ),
+                        color = Color.White,
                         fontWeight = FontWeight.Black,
                         maxLines = 1
                     )
@@ -222,7 +342,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
             }
             Spacer(Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(day.dayOfWeek.uppercase(Locale.forLanguageTag("pt-BR")), style = MaterialTheme.typography.labelMedium, color = SocOnSurfaceVariant)
+                Text(day.dayOfWeek.uppercase(Locale.forLanguageTag("pt-BR")), style = MaterialTheme.typography.labelSmall, color = SocOnSurfaceVariant)
                 Text(
                     day.date.format(DateTimeFormatter.ofPattern("dd 'de' MMM yyyy", Locale.forLanguageTag("pt-BR"))),
                     style = MaterialTheme.typography.titleMedium,
@@ -232,9 +352,11 @@ private fun RealDayDetailCard(day: ShiftDay) {
                 )
             }
         }
-        HorizontalDivider(color = SocOutline.copy(alpha = 0.28f))
-        Text(day.label, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
-        Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
+        HorizontalDivider(color = SocOutline.copy(alpha = 0.22f))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(day.label, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
+            Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
+        }
         Text(
             text = if (day.teamMembers.isNotEmpty()) "Com: ${day.teamMembers.joinToString(", ")}" else "Equipe não localizada na escala",
             style = MaterialTheme.typography.bodySmall,
@@ -252,7 +374,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
         day.notes?.takeIf { it.isNotBlank() }?.let { note ->
             val collaborator = ScaleSession.selectedCollaborator.orEmpty()
             val label = if (collaborator.isNotBlank() && note.contains(collaborator, ignoreCase = true)) {
-                "Observação do técnico"
+                "Observação do analista"
             } else {
                 "Equipe"
             }
@@ -263,7 +385,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
 }
 
 @Composable
-private fun LegendChip(onClick: () -> Unit) {
+private fun LegendChip(expanded: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = PremiumShapes.chip,
@@ -271,7 +393,7 @@ private fun LegendChip(onClick: () -> Unit) {
         border = androidx.compose.foundation.BorderStroke(1.dp, SocPrimary.copy(alpha = 0.28f))
     ) {
         Text(
-            text = "Ver legenda",
+            text = if (expanded) "Ocultar legenda" else "Ver legenda",
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             style = MaterialTheme.typography.labelMedium,
             color = SocPrimary,
@@ -281,21 +403,13 @@ private fun LegendChip(onClick: () -> Unit) {
 }
 
 @Composable
-private fun LegendDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Fechar", color = SocPrimary) }
-        },
-        title = {
-            Text("Legenda", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            ShiftLegendGrid(items = legendItems())
-        },
-        containerColor = br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated,
-        shape = PremiumShapes.cardLarge
-    )
+private fun InlineLegendCard() {
+    SocCard(
+        borderColor = SocOutline.copy(alpha = 0.32f),
+        containerColor = SocSurfaceElevated.copy(alpha = 0.78f)
+    ) {
+        ShiftLegendGrid(items = legendItems())
+    }
 }
 
 private fun legendItems() = listOf(
@@ -318,7 +432,7 @@ private fun ShiftLegendGrid(items: List<ShiftLegendSpec>) {
             maxWidth >= 300.dp -> 3
             else -> 2
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items.chunked(columns).forEach { rowItems ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     rowItems.forEach { item -> ShiftLegendItem(item = item, modifier = Modifier.weight(1f)) }
@@ -332,11 +446,11 @@ private fun ShiftLegendGrid(items: List<ShiftLegendSpec>) {
 @Composable
 private fun ShiftLegendItem(item: ShiftLegendSpec, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.padding(vertical = 2.dp),
+        modifier = modifier.padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(shiftColor(item.type)))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(shiftColor(item.type)))
         Text(item.label, style = MaterialTheme.typography.labelSmall, color = SocOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -360,6 +474,13 @@ private fun ScaleParseResult.periodTitle(): String {
     val end = periodEnd ?: return "Escala processada"
     val formatter = DateTimeFormatter.ofPattern("dd MMM", Locale.forLanguageTag("pt-BR"))
     return "${start.format(formatter)} - ${end.format(formatter)} ${end.year}"
+}
+
+private fun ScaleParseResult.periodRangeLabel(): String {
+    val start = periodStart ?: return "Escala processada"
+    val end = periodEnd ?: return "Escala processada"
+    val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
+    return "${start.format(formatter)} a ${end.format(formatter)}"
 }
 
 private fun fakeJulyDays(): List<ShiftDay> {

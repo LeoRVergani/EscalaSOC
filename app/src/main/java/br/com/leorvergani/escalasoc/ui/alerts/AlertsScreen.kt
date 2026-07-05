@@ -66,7 +66,7 @@ import java.time.format.DateTimeFormatter
 private val AlertDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 @Composable
-fun AlertsScreen() {
+fun AlertsScreen(onOpenPlantao: () -> Unit = {}) {
     val result = ScaleSession.lastParseResult
     val generatedAlerts = result?.let { GenerateScaleAlertsUseCase()(it) }.orEmpty()
     val hasSixByOneExceeded = generatedAlerts.any { it.title.contains("6x1", ignoreCase = true) && it.severity == ShiftAlert.Severity.CRITICO }
@@ -78,7 +78,7 @@ fun AlertsScreen() {
     val filteredAlerts = alerts.filter { alert -> filter.matches(alert) }
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
-        PremiumHeader()
+        PremiumHeader(onOpenPlantao = onOpenPlantao)
 
         if (result == null) {
             DemoAlertsEmptyState()
@@ -119,7 +119,7 @@ private fun DemoAlertsEmptyState() {
             }
         }
         Text("Importe uma escala para gerar alertas reais.", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-        Text("Os alertas serão calculados a partir do arquivo processado e do técnico/analista selecionado.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("Os alertas serão calculados a partir do arquivo processado e do analista selecionado.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -144,7 +144,7 @@ private fun AlertsHero(result: ScaleParseResult, alerts: List<ShiftAlert>) {
                     }
                     CountBadge(alerts.size)
                 }
-                Text("Técnico: ${result.selectedCollaborator.orEmpty()}", color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Analista: ${result.selectedCollaborator.orEmpty()}", color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Período: ${result.periodStart} a ${result.periodEnd}", color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -266,7 +266,7 @@ private fun PremiumAlertCard(alert: ShiftAlert, result: ScaleParseResult) {
 @Composable
 private fun AlertContextLine(alert: ShiftAlert, result: ScaleParseResult) {
     val text = if (alert.title.contains("Fonte", ignoreCase = true)) {
-        "${result.periodStart} a ${result.periodEnd} • Técnico: ${result.selectedCollaborator.orEmpty()}"
+        "${result.periodStart} a ${result.periodEnd} • Analista: ${result.selectedCollaborator.orEmpty()}"
     } else {
         "Fonte: ${result.fileName}"
     }

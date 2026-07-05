@@ -84,7 +84,8 @@ fun PremiumHeader(
     modifier: Modifier = Modifier,
     showNotificationIcon: Boolean = true,
     compact: Boolean = true,
-    onNotificationClick: () -> Unit = {}
+    onNotificationClick: () -> Unit = {},
+    onOpenPlantao: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val coordinator = remember(context) { ScaleSessionCoordinator(context) }
@@ -101,15 +102,19 @@ fun PremiumHeader(
     ) {
         SocAppTitle(compact = compact)
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showNotificationIcon) {
-                IconButton(onClick = onNotificationClick) {
+                IconButton(onClick = onNotificationClick, modifier = Modifier.size(38.dp)) {
                     Icon(
                         Icons.Outlined.Notifications,
                         contentDescription = "Notificações",
-                        tint = SocOnBackground
+                        tint = SocOnBackground,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+            }
+            if (onOpenPlantao != null) {
+                PlantaoHeaderButton(onClick = onOpenPlantao)
             }
             SelectedCollaboratorBadge(
                 collaborator = ScaleSession.selectedCollaborator,
@@ -128,6 +133,25 @@ fun PremiumHeader(
             },
             onDismiss = { showPicker = false }
         )
+    }
+}
+
+@Composable
+private fun PlantaoHeaderButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = PremiumShapes.chip,
+        color = SocSurface.copy(alpha = 0.70f),
+        border = BorderStroke(1.dp, SocPrimary.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(Icons.Default.Schedule, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(15.dp))
+            Text("Plantão", color = SocOnSurface, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 

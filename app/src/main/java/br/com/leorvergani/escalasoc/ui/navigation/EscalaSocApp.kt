@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.ui.alerts.AlertsScreen
 import br.com.leorvergani.escalasoc.ui.calendar.CalendarScreen
 import br.com.leorvergani.escalasoc.ui.home.TodayScreen
+import br.com.leorvergani.escalasoc.ui.plantao.PlantaoScreen
 import br.com.leorvergani.escalasoc.ui.settings.ImportScaleScreen
 import br.com.leorvergani.escalasoc.ui.settings.SettingsScreen
 import br.com.leorvergani.escalasoc.ui.theme.EscalaSocTheme
@@ -58,6 +60,7 @@ private data class NavTab(
 @Composable
 fun EscalaSocApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var plantaoOpen by remember { mutableStateOf(false) }
     val tabs = listOf(
         NavTab("Hoje", Icons.Outlined.Home, Icons.Filled.Home),
         NavTab("Escala", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
@@ -82,7 +85,10 @@ fun EscalaSocApp() {
                         val selected = selectedTab == index
                         NavigationBarItem(
                             selected = selected,
-                            onClick = { selectedTab = index },
+                            onClick = {
+                                selectedTab = index
+                                plantaoOpen = false
+                            },
                             icon = {
                                 Box(
                                     modifier = Modifier
@@ -120,12 +126,16 @@ fun EscalaSocApp() {
                 .padding(padding),
             color = SocBackground
         ) {
-            when (selectedTab) {
-                0 -> TodayScreen(onImportClick = { selectedTab = 2 })
-                1 -> CalendarScreen()
-                2 -> ImportScaleScreen()
-                3 -> AlertsScreen()
-                4 -> SettingsScreen()
+            if (plantaoOpen) {
+                PlantaoScreen(onBack = { plantaoOpen = false })
+            } else {
+                when (selectedTab) {
+                    0 -> TodayScreen(onImportClick = { selectedTab = 2 }, onOpenPlantao = { plantaoOpen = true })
+                    1 -> CalendarScreen(onOpenPlantao = { plantaoOpen = true })
+                    2 -> ImportScaleScreen(onOpenPlantao = { plantaoOpen = true })
+                    3 -> AlertsScreen(onOpenPlantao = { plantaoOpen = true })
+                    4 -> SettingsScreen(onOpenPlantao = { plantaoOpen = true })
+                }
             }
         }
     }
