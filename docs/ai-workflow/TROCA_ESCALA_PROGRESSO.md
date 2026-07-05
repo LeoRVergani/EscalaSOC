@@ -101,6 +101,34 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 4 — Tela Solicitações (Trocas de escala)
+
+- Data/hora: 2026-07-05 18:45
+- Fase: FASE 4 — Tela Solicitações (Trocas de escala)
+- Objetivo: criar a tela para o técnico comum ver pedidos de troca recebidos/enviados, aceitar/recusar recebidos pendentes e cancelar enviados pendentes, usando `ShiftSwapRepository`/`FirestoreShiftSwapRepository` (FASE 3b) e `UserSession` (FASE 1). Sem criação de solicitação nova, sem coordenador.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh`.
+- Arquivo criado:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/ui/swap/ShiftSwapScreen.kt` — tela seguindo o mesmo padrão visual/estrutural de `PlantaoScreen.kt` (header com voltar, `SocCard`s). Mostra mensagem de login quando `!UserSession.isLoggedIn`; senão carrega "Recebidos"/"Enviados" via `FirestoreShiftSwapRepository` em coroutine, com loading/erro/vazio independentes por seção; mapeia `ShiftSwapStatus` para texto simples em português (sem termos técnicos); ações "Aceitar"/"Recusar" (recebidos) e "Cancelar" (enviados) só aparecem quando `status == PENDENTE_TECNICO_DESTINO`; recarrega as listas após qualquer ação.
+- Arquivos alterados:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/SettingsScreen.kt` — novo parâmetro `onOpenSwap`, novo card "Trocas de escala" com botão "Ver minhas solicitações", inserido entre "Conta corporativa" e "Notificações"; cards "Administração da escala" e "Conta corporativa" não tiveram o conteúdo alterado.
+  - `app/src/main/java/br/com/leorvergani/escalasoc/ui/navigation/EscalaSocApp.kt` — novo estado `swapOpen`, reproduzindo exatamente o padrão já usado para `plantaoOpen`/`PlantaoScreen`; troca de aba reseta os dois estados; abrir uma tela fecha a outra (nunca as duas abertas ao mesmo tempo); bottom navigation não foi alterada.
+  - `app/build.gradle.kts` — `versionCode` 16 → 17, `versionName` 1.10.0 → 1.11.0.
+- Revisão Claude:
+  - `git status`, `git diff --stat`, `git diff --check` conferidos (1 aviso de espaço em branco no relatório do Codex, corrigido por Claude antes do commit — não afetava código);
+  - `git diff` completo lido: nenhum arquivo de `data/swap/`, `data/session/`, parser/admin/cloud/update ou outras telas alterado; bottom navigation intacta (Hoje/Escala/Importar/Alertas/Perfil);
+  - nenhum `Log.*`/`println` na tela nova;
+  - conferido que os textos exibidos não usam termos técnicos ("Firestore", "Firebase", "status", "backend");
+  - **incidente durante a revisão, corrigido na hora**: ao reverter um botão de debug temporário criado por Claude só para QA manual (`git checkout --` em `SettingsScreen.kt`), o comando também desfez sem querer a mudança legítima do Codex nesse mesmo arquivo (o card "Trocas de escala"/`onOpenSwap`), já que `checkout` restaura o arquivo inteiro para o último commit. Claude reaplicou manualmente o diff original do Codex (conferido byte a byte contra o diff revisado antes do incidente) e rodou o build de novo para confirmar. Lição registrada: ao reverter uma mudança de QA feita por cima de um arquivo que o Codex também alterou nesta mesma fase, usar reversão cirúrgica (edição pontual) em vez de `git checkout --` no arquivo inteiro.
+- Teste manual (QA) no emulador `EscalaSOC_API_37`:
+  - Estado deslogado: card "Trocas de escala" visível no Perfil; ao abrir, mostra exatamente "Entre com sua conta corporativa para ver suas solicitações."; trocar de aba fecha a tela e volta ao normal (Hoje renderizado corretamente depois).
+  - Estado logado (via botão de debug temporário, revertido depois, não commitado): telas "Recebidos"/"Enviados" carregaram e mostraram "Nenhuma solicitação recebida."/"Nenhuma solicitação enviada." — **confirma que a integração real com o Firestore (plugin `google-services` + `firebase-firestore` + `FirestoreShiftSwapRepository`) funciona de ponta a ponta em ambiente real**, não só em teoria. Log verificado sem nenhuma linha de Firebase/Firestore contendo dado sensível.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** (Codex + Claude, de forma independente, mais uma terceira vez depois de corrigir o incidente de revisão acima).
+- Problemas encontrados: só o incidente de revisão descrito acima (corrigido antes do commit, sem impacto no resultado final). Nenhum prompt de correção foi necessário para o Codex.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 4 - tela solicitacoes`).
+- Próxima etapa: **FASE 5 — Solicitar troca a partir da Escala** (botão "Solicitar troca" ainda não existe). Sem paradas obrigatórias pendentes.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

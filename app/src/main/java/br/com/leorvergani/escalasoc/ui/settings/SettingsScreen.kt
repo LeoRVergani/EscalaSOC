@@ -103,7 +103,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun SettingsScreen(onOpenPlantao: () -> Unit = {}) {
+fun SettingsScreen(
+    onOpenPlantao: () -> Unit = {},
+    onOpenSwap: () -> Unit = {}
+) {
     val result = ScaleSession.lastParseResult
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -173,6 +176,7 @@ fun SettingsScreen(onOpenPlantao: () -> Unit = {}) {
 
         AdminScaleCard()
         UserMicrosoftAccountCard()
+        ShiftSwapEntryCard(onOpenSwap = onOpenSwap)
 
         NotificationSettingsCard(
             settings = notificationSettings,
@@ -215,6 +219,21 @@ fun SettingsScreen(onOpenPlantao: () -> Unit = {}) {
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ShiftSwapEntryCard(onOpenSwap: () -> Unit) {
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
+        Text("Trocas de escala", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Veja e responda pedidos de troca de turno.",
+            color = SocOnSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        TextButton(onClick = onOpenSwap) {
+            Text("Ver minhas solicitações", color = SocPrimary)
+        }
     }
 }
 
