@@ -37,6 +37,32 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 3a — Modelos de dados da troca (sem Firebase)
+
+- Data/hora: 2026-07-05 17:35
+- Fase: FASE 3a — Modelos de dados da troca (sem Firebase, sem repositório)
+- Objetivo: criar os modelos Kotlin puros da troca de escala (status, participante, turno resumido, solicitação), sem nenhuma dependência de Firebase e sem interface de repositório, para desbloquear a modelagem antes da criação do projeto Firebase pelo usuário.
+- Decisão de escopo: a FASE 3 original da spec (modelos + repositório Firestore) foi dividida em 3a (modelos, executada agora) e 3b (repositório Firestore, bloqueada), por decisão explícita do usuário durante o MODO MAESTRO. O usuário também pediu explicitamente para não criar `ShiftSwapRepository` nesta etapa e consolidar tudo em um único arquivo `ShiftSwapModels.kt`.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh` (script criado pelo usuário para automatizar `codex exec` + revisão + build).
+- Arquivo criado:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/swap/ShiftSwapModels.kt`
+    - `enum ShiftSwapStatus` com os 8 status oficiais da spec.
+    - `data class ShiftSwapShiftSummary` (data, `ShiftType` reaproveitado de `domain/model/ShiftType.kt`, label, horário início/fim).
+    - `data class ShiftSwapParticipant` (email, displayName, scaleName).
+    - `data class ShiftSwapRequest` compondo os dois acima + todos os campos de auditoria/estado da spec (`createdAt`, `updatedAt`, `targetRespondedAt`, `coordinatorRespondedAt`, `coordinatorEmail`, `coordinatorName`, `rejectReason`, `notes`, `sourceScalePeriod`, `sourceScaleVersionOrImportDate`).
+    - Funções puras `validNextStatuses()`, `canTransitionTo()`, `isFinalStatus`, implementando exatamente as transições válidas de `docs/spec/13-TROCA-DE-ESCALA-FLUXOS-E-ESTADOS.md`.
+- Revisão Claude:
+  - `git status`, `git diff --stat`, `git diff --check` conferidos: nenhum arquivo pré-existente alterado, só o arquivo novo e o `CODEX_RESULT.md`.
+  - Conteúdo do arquivo lido linha a linha: sem import de Firebase/Firestore/Google, reaproveita `ShiftType` existente (não duplicado), campos batem com `docs/spec/12-TROCA-DE-ESCALA-MODELO-DE-DADOS.md`, transições batem com `docs/spec/13-TROCA-DE-ESCALA-FLUXOS-E-ESTADOS.md`.
+  - Nenhum `ShiftSwapRepository` criado, conforme pedido.
+  - `versionCode`/`versionName` não alterados (correto — mudança estrutural sem efeito funcional, conforme `docs/spec/09-RELEASE-E-VERSIONAMENTO.md`).
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** (rodado pelo script e novamente por Claude via `git diff --check`). Únicos avisos são deprecations pré-existentes (MSAL, `Icons.Filled.Help`), não relacionados a esta fase.
+- Problemas encontrados: nenhum. Não foi necessário prompt de correção.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 3a - modelos de dados da troca`).
+- Próxima etapa: **FASE 3b — Repositório Firestore**, bloqueada. Precisa do usuário: criar projeto Firebase, ativar Firestore, gerar/baixar `google-services.json`. Só depois disso o MODO MAESTRO gera o próximo `NEXT_CODEX_PROMPT.md`.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

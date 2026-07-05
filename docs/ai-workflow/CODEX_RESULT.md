@@ -1,55 +1,63 @@
-# CODEX_RESULT
+Implementada a FASE 3a.
 
-## Fase executada
+Criado [ShiftSwapModels.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/swap/ShiftSwapModels.kt) com:
 
-FASE 1 - Sessao Microsoft para usuario comum.
+- `ShiftSwapStatus`
+- `ShiftSwapShiftSummary`
+- `ShiftSwapParticipant`
+- `ShiftSwapRequest`
+- helpers puros de transição: `validNextStatuses`, `canTransitionTo`, `isFinalStatus`
 
-## Arquivos criados
+Atualizei [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md) com a entrega obrigatória, incluindo a saída do build.
 
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/session/UserSession.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/session/UserSessionStorage.kt`
-- `docs/ai-workflow/CODEX_RESULT.md`
+Validação: `./gradlew clean assembleDebug` passou com `BUILD SUCCESSFUL in 20s`. Só apareceram avisos já existentes de deprecation/MSAL e o aviso de strip da lib `androidx.graphics.path`.
 
-## Arquivos alterados
+Não criei Firebase, repositório, UI, ViewModel, navegação, dependência Gradle, `ALLOWED_COORDINATOR_EMAILS`, nem alterei `versionCode`/`versionName`. Não fiz commit.
+pe` reutilizando `domain/model/ShiftType.kt`
+  - `label: String`
+  - `startTime: LocalTime?`
+  - `endTime: LocalTime?`
+- `data class ShiftSwapParticipant`
+  - `email: String`
+  - `displayName: String?`
+  - `scaleName: String?`
+- `data class ShiftSwapRequest`
+  - `id: String`
+  - `requester: ShiftSwapParticipant`
+  - `target: ShiftSwapParticipant`
+  - `requesterShift: ShiftSwapShiftSummary`
+  - `targetShift: ShiftSwapShiftSummary`
+  - `status: ShiftSwapStatus`
+  - `createdAt: Instant`
+  - `updatedAt: Instant`
+  - `targetRespondedAt: Instant?`
+  - `coordinatorRespondedAt: Instant?`
+  - `coordinatorEmail: String?`
+  - `coordinatorName: String?`
+  - `rejectReason: String?`
+  - `notes: String?`
+  - `sourceScalePeriod: String?`
+  - `sourceScaleVersionOrImportDate: String?`
+- Funcoes/propriedade utilitarias puras:
+  - `ShiftSwapStatus.validNextStatuses(): Set<ShiftSwapStatus>`
+  - `ShiftSwapStatus.canTransitionTo(nextStatus: ShiftSwapStatus): Boolean`
+  - `ShiftSwapStatus.isFinalStatus: Boolean`
 
-- `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/SettingsScreen.kt`
-- `app/build.gradle.kts`
+## Confirmacoes de escopo
 
-## Resumo do que mudou
-
-- Criada storage dedicada para sessao Microsoft do usuario comum usando `SharedPreferences` em `escala_soc_user_session`, com `userEmail`, `userDisplayName` e `clear()`.
-- Criado estado em memoria `UserSession`, separado de `ScaleSession`, para expor e-mail, nome de exibicao e estado logado/deslogado.
-- Adicionado um novo card "Conta corporativa" abaixo do card "Administracao da escala" no Perfil.
-- O novo card usa `MicrosoftAuthManager.signIn()`, `auth.accessToken()` e `MicrosoftGraphClient().me(token)` para identificar e-mail/UPN e nome de exibicao.
-- O login comum salva a sessao em `UserSessionStorage` e atualiza `UserSession`.
-- O botao "Sair da conta" chama `MicrosoftAuthManager.signOut()` e limpa apenas a storage nova de usuario comum.
-- Depois do login, o app tenta associar automaticamente a conta Microsoft a um colaborador da escala usando comparacao normalizada e conservadora. Se houver exatamente um match, preenche `ScaleSession.selectedCollaborator`; se nao houver match ou houver ambiguidade, mantem o fluxo manual.
-- Atualizado versionamento em `app/build.gradle.kts`: `versionCode` 14 -> 15 e `versionName` 1.8.1 -> 1.9.0.
-
-## Confirmacao do que foi preservado
-
-- Implementada somente a FASE 1.
-- Nao foi implementada FASE 2 ou posterior.
-- Nao foi criado `data/swap`.
-- Nao foi criado Firebase, Firestore, FCM, `firestore.rules` ou `functions/index.js`.
-- Nao foi criado `AdminConfig.ALLOWED_COORDINATOR_EMAILS`.
-- Nao foi alterado parser.
-- Nao foi alterada importacao manual.
-- Nao foi alterado "Procurar escalas".
-- Nao foi alterado OneDrive ADM.
-- Nao foi alterado Dropbox ADM.
-- Nao foi alterada atualizacao via `version.json`.
-- Nao foi alterado clima.
-- Nao foram alteradas notificacoes existentes.
-- Nao foi alterado Plantao COSI.
-- Nao foi alterado bottom navigation.
-- Nao foi alterado `ScaleSession.kt`.
-- Nao foi alterado `MicrosoftAuthManager.kt`, `MicrosoftGraphClient.kt` ou `MicrosoftGraphModels.kt`.
-- Nao foi alterado `AndroidManifest.xml`.
+- Implementada somente a FASE 3a.
+- Nao foi criado `ShiftSwapRepository`.
+- Nao foi criada interface ou implementacao de repositorio.
+- Nao foi adicionado Firebase, Firestore, `google-services.json`, `firestore.rules` ou Cloud Functions.
+- Nao foi criada UI, ViewModel, navegacao ou chamada real de solicitacao de troca.
+- Nao foi usado `ALLOWED_ADMIN_EMAILS`.
+- Nao foi criado `ALLOWED_COORDINATOR_EMAILS`.
+- Nao foi alterado Gradle.
+- Nao foi alterado `versionCode`.
+- Nao foi alterado `versionName`.
+- Nao foi copiado APK.
+- Nao foi criado ou atualizado `version.json`.
 - Nao foram alterados arquivos em `docs/spec/`.
-- O card "Administracao da escala" foi preservado; o novo card foi adicionado separado e abaixo dele.
-- Nao foram logados tokens, authorization codes, refresh tokens ou access tokens.
-- Nao foi copiado APK nem atualizado `version.json`, conforme instrucao especifica desta fase.
 
 ## Resultado do build
 
@@ -61,49 +69,47 @@ Comando executado:
 
 Resultado: BUILD SUCCESSFUL.
 
-Saida completa:
+Saida:
 
 ```text
-Starting a Gradle Daemon, 2 incompatible Daemons could not be reused, use --status for details
-Calculating task graph as no cached configuration is available for tasks: clean assembleDebug
+Calculating task graph as configuration cache cannot be reused because a build logic input of type 'IsTerminalSmartValueSource' has changed.
 > Task :app:preBuild UP-TO-DATE
 > Task :app:generateDebugAssets UP-TO-DATE
 > Task :app:preDebugBuild UP-TO-DATE
 > Task :app:clean
 > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
-> Task :app:validateSigningDebug
-> Task :app:createDebugCompatibleScreenManifests
-> Task :app:writeDebugAppMetadata
-> Task :app:generateDebugResources
-> Task :app:mapDebugSourceSetPaths
 > Task :app:generateDebugBuildConfig
-> Task :app:extractDeepLinksDebug
-> Task :app:desugarDebugFileDependencies
 > Task :app:writeDebugSigningConfigVersions
+> Task :app:extractDeepLinksDebug
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:javaPreCompileDebug
+> Task :app:desugarDebugFileDependencies
+> Task :app:createDebugCompatibleScreenManifests
 > Task :app:mergeDebugJniLibFolders
 > Task :app:packageDebugResources
-> Task :app:javaPreCompileDebug
-> Task :app:processDebugNavigationResources
-> Task :app:checkDebugAarMetadata
 > Task :app:mergeDebugAssets
-> Task :app:compileDebugNavigationResources
+> Task :app:processDebugNavigationResources
 > Task :app:compressDebugAssets
 > Task :app:mergeDebugNativeLibs
-> Task :app:checkDebugDuplicateClasses
-> Task :app:parseDebugLocalResources
-> Task :app:mergeLibDexDebug
+> Task :app:compileDebugNavigationResources
+> Task :app:checkDebugAarMetadata
 
 > Task :app:stripDebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
 
+> Task :app:checkDebugDuplicateClasses
+> Task :app:parseDebugLocalResources
 > Task :app:generateDebugRFile
+> Task :app:mergeLibDexDebug
 > Task :app:processDebugMainManifest
 > Task :app:processDebugManifest
 > Task :app:processDebugManifestForPackage
-> Task :app:mergeDebugResources
 > Task :app:generateDebugGlobalSynthetics
+> Task :app:mergeDebugResources
 > Task :app:processDebugResources
-> Task :app:mergeExtDexDebug
 
 > Task :app:compileDebugKotlin
 w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:81:17 'fun acquireTokenSilentAsync(p0: Array<(out) String!>, p1: String, p2: SilentAuthenticationCallback): Unit' is deprecated. Deprecated in Java.
@@ -113,41 +119,25 @@ w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/co
 
 > Task :app:processDebugJavaRes
 > Task :app:compileDebugJavaWithJavac
-> Task :app:mergeDebugJavaResource
+> Task :app:mergeExtDexDebug
 > Task :app:dexBuilderDebug
 > Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJavaResource
 > Task :app:packageDebug
 > Task :app:assembleDebug
 > Task :app:createDebugApkListingFileRedirect
 
-BUILD SUCCESSFUL in 54s
+BUILD SUCCESSFUL in 20s
 39 actionable tasks: 39 executed
 Configuration cache entry stored.
 ```
 
-## Erros encontrados
+Avisos observados: deprecations ja existentes em `MicrosoftAuthManager.kt`/`Common.kt` e aviso de strip de `libandroidx.graphics.path.so`. Nenhum erro.
 
-Nenhum erro de build.
+## Uso previsto na FASE 3b
 
-Avisos observados:
+Na FASE 3b, quando o projeto Firebase estiver pronto e o `google-services.json` for fornecido, estes modelos devem ser a base do `ShiftSwapRepository` e da implementacao Firestore. A fase futura devera criar os conversores/mapeamento para documentos Firestore, validar transicoes de status e gravar os snapshots de tecnico/turno sem alterar a planilha oficial.
 
-- `libandroidx.graphics.path.so` nao foi stripada e foi empacotada como esta.
-- APIs MSAL usadas em `MicrosoftAuthManager.kt` ja apareciam como deprecated.
-- `Icons.Filled.Help` em `Common.kt` ja aparece como deprecated.
+## Duvidas ou bloqueios
 
-## Como testar manualmente
-
-1. Abrir o app.
-2. Ir em Perfil.
-3. No card "Conta corporativa", tocar em "Entrar com conta corporativa".
-4. Concluir login Microsoft.
-5. Confirmar que e-mail/UPN e nome aparecem no card.
-6. Fechar e reabrir o app e confirmar que a sessao continua aparecendo.
-7. Se houver escala carregada, confirmar se o analista foi associado automaticamente quando houver match unico.
-8. Se nao houver match, confirmar que a selecao manual continua funcionando.
-9. Confirmar que o card "Administracao da escala" continua funcionando normalmente para ADM.
-
-## Commit
-
-Nao fiz commit.
-
+Nenhum bloqueio tecnico nesta fase. A proxima fase com repositorio Firestore continua bloqueada ate a criacao/configuracao do projeto Firebase e fornecimento do `google-services.json`.
