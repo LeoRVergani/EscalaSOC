@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.data.parser.DayShiftsReader
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
@@ -64,6 +67,9 @@ import br.com.leorvergani.escalasoc.ui.theme.SocOutline
 import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -103,7 +109,6 @@ private fun RealCalendarContent(result: ScaleParseResult) {
         onPrevious = { visibleMonth = visibleMonth.minusMonths(1) },
         onNext = { visibleMonth = visibleMonth.plusMonths(1) }
     )
-    Spacer(Modifier.height(8.dp))
     PeriodCalendarView(
         yearMonth = visibleMonth,
         daysByDate = daysByDate,
@@ -113,14 +118,12 @@ private fun RealCalendarContent(result: ScaleParseResult) {
             selectedDay = daysByDate[date]
         }
     )
-    Spacer(Modifier.height(6.dp))
     LegendChip(expanded = showLegend, onClick = { showLegend = !showLegend })
     if (showLegend) {
-        Spacer(Modifier.height(6.dp))
         InlineLegendCard()
     }
-    Spacer(Modifier.height(8.dp))
     selectedDay?.let { RealDayDetailCard(it) }
+    selectedDay?.let { TeamOnDutyCard(it) }
 }
 
 @Composable
@@ -202,7 +205,6 @@ private fun DemoCalendarContent() {
         }
     }
 
-    Spacer(Modifier.height(16.dp))
     CalendarMonthHeader(
         visibleMonth = yearMonth,
         period = "Prévia sem escala importada",
@@ -211,20 +213,16 @@ private fun DemoCalendarContent() {
         onPrevious = {},
         onNext = {}
     )
-    Spacer(Modifier.height(8.dp))
     PeriodCalendarView(
         yearMonth = yearMonth,
         daysByDate = daysByDate,
         selectedDate = selectedDate,
         onDateClick = { selectedDate = it }
     )
-    Spacer(Modifier.height(6.dp))
     LegendChip(expanded = showLegend, onClick = { showLegend = !showLegend })
     if (showLegend) {
-        Spacer(Modifier.height(6.dp))
         InlineLegendCard()
     }
-    Spacer(Modifier.height(8.dp))
     daysByDate[selectedDate]?.let { RealDayDetailCard(it) }
 }
 
@@ -381,6 +379,98 @@ private fun RealDayDetailCard(day: ShiftDay) {
             Text("$label: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
         }
         WeatherMiniCard(date = day.date, repository = weatherRepository)
+    }
+}
+
+private val AllShiftTurnos = listOf(ShiftType.MADRUGADA, ShiftType.MANHA, ShiftType.TARDE, ShiftType.NOITE)
+
+@Composable
+private fun TeamOnDutyCard(day: ShiftDay) {
+    val persistedPath = ScaleSession.persistedFilePath
+    val extension = ScaleSession.fileExtension
+    var shiftsByType by remember(day.date) { mutableStateOf<Map<ShiftType, List<String>>>(emptyMap()) }
+
+    LaunchedEffect(day.date, persistedPath, extension) {
+        shiftsByType = if (persistedPath == null || extension == null) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching { DayShiftsReader().readShiftsForDate(File(persistedPath), extension, day.date) }
+                    .getOrDefault(emptyMap())
+            }
+        }
+    }
+
+    val selfName = ScaleSession.selectedCollaborator?.trim()?.takeIf { it.isNotBlank() }
+
+    SocCard(borderColor = SocOutline.copy(alpha = 0.32f), containerColor = SocSurfaceElevated.copy(alpha = 0.85f)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(PremiumShapes.cardSmall)
+                    .background(SocPrimary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Groups, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Quem trabalha nesse dia", color = SocOnSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(day.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            AllShiftTurnos.forEach { type ->
+                ShiftTurnoTab(type = type, active = type == day.type, modifier = Modifier.weight(1f))
+            }
+        }
+
+        AllShiftTurnos.forEach { type ->
+            TurnoCrewRow(type = type, names = shiftsByType[type].orEmpty(), selfName = selfName)
+        }
+    }
+}
+
+@Composable
+private fun ShiftTurnoTab(type: ShiftType, active: Boolean, modifier: Modifier = Modifier) {
+    val color = shiftColor(type)
+    Column(
+        modifier = modifier
+            .clip(PremiumShapes.chip)
+            .background(color.copy(alpha = if (active) 0.24f else 0.12f))
+            .border(1.dp, color.copy(alpha = if (active) 0.65f else 0.30f), PremiumShapes.chip)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(type.code, color = color, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
+        Text(type.label, color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun TurnoCrewRow(type: ShiftType, names: List<String>, selfName: String?) {
+    val color = shiftColor(type)
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            modifier = Modifier
+                .padding(top = 5.dp)
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(type.label, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (names.isEmpty()) {
+                    "Ninguém escalado"
+                } else {
+                    names.joinToString(", ") { name -> if (name.equals(selfName, ignoreCase = true)) "$name (Você)" else name }
+                },
+                color = SocOnSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
 
