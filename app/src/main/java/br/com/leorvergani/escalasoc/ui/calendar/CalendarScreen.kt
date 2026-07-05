@@ -426,8 +426,15 @@ private fun TeamOnDutyCard(day: ShiftDay) {
             }
         }
 
-        AllShiftTurnos.forEach { type ->
-            TurnoCrewRow(type = type, names = shiftsByType[type].orEmpty(), selfName = selfName)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            AllShiftTurnos.forEach { type ->
+                TurnoNamesColumn(
+                    type = type,
+                    names = shiftsByType[type].orEmpty(),
+                    selfName = selfName,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -449,27 +456,29 @@ private fun ShiftTurnoTab(type: ShiftType, active: Boolean, modifier: Modifier =
 }
 
 @Composable
-private fun TurnoCrewRow(type: ShiftType, names: List<String>, selfName: String?) {
+private fun TurnoNamesColumn(type: ShiftType, names: List<String>, selfName: String?, modifier: Modifier = Modifier) {
     val color = shiftColor(type)
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .padding(top = 5.dp)
                 .size(8.dp)
                 .clip(CircleShape)
                 .background(color)
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(type.label, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Text(
-                text = if (names.isEmpty()) {
-                    "Ninguém escalado"
-                } else {
-                    names.joinToString(", ") { name -> if (name.equals(selfName, ignoreCase = true)) "$name (Você)" else name }
-                },
-                color = SocOnSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
+        Spacer(modifier = Modifier.height(4.dp))
+        if (names.isEmpty()) {
+            Text("—", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        } else {
+            names.forEach { name ->
+                Text(
+                    text = if (name.equals(selfName, ignoreCase = true)) "$name (Você)" else name,
+                    color = SocOnSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
