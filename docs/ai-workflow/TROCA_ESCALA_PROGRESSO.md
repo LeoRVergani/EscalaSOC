@@ -188,6 +188,30 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 6b — Modelos e repositório de times
+
+- Data/hora: 2026-07-05 19:50
+- Fase: FASE 6b — Modelos e repositório de times (sem UI)
+- Objetivo: criar a base de dados dos times (`TeamConfig`) e o repositório Firestore correspondente, seguindo `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md`, sem nenhuma UI ainda.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh`.
+- Arquivos criados (novo pacote `data/team/`):
+  - `TeamModels.kt` — `data class TeamConfig` com os 8 campos exatos da spec (`teamId`, `teamName`, `plantaoLabel`, `active`, `approverEmails`, `adminEmails`, `createdAt`, `updatedAt`) + funções puras `hasApprover(email)`/`hasAdmin(email)` com comparação normalizada (trim + lowercase).
+  - `TeamRepository.kt` — interface com as 8 operações pedidas (`listActiveTeams`, `getTeamById`, `createTeam`, `updateTeam`, `isApproverOfAnyActiveTeam`, `listTeamsWhereApprover`, `isAdminOfAnyTeam`, `listTeamsWhereAdmin`), todas `suspend fun` retornando `Result<T>`, mesmo padrão de `ShiftSwapRepository`.
+  - `FirestoreTeamRepository.kt` — implementação com `FirebaseFirestore`, coleção `teams`, documento com ID = `teamId`. Checagens de aprovador/admin buscam times ativos (`whereEqualTo("active", true)`, filtro de igualdade simples — não precisa de índice composto) ou todos os times, e filtram em Kotlin com `hasApprover`/`hasAdmin` — evitando `whereArrayContains`, que exigiria índice composto ainda não configurado. `Task`→`suspend` via `suspendCancellableCoroutine` manual, mesmo padrão de `FirestoreShiftSwapRepository`. Tudo em `Dispatchers.IO`.
+  - `TeamFirestoreMapper.kt` — conversão `TeamConfig` ↔ documento Firestore, `Instant` ↔ `Timestamp`, leitura defensiva (documento inválido retorna `null`).
+- Revisão Claude:
+  - `git status` conferido: só o pacote novo `data/team/` + `CODEX_RESULT.md`; nenhum arquivo de `data/swap/`, sessão, UI ou build tocado;
+  - os 4 arquivos lidos por completo e conferidos linha a linha contra a especificação do prompt — campos, assinaturas de método e comportamento de filtragem batem exatamente;
+  - `versionCode`/`versionName` confirmados inalterados (`18`/`1.12.0`), conforme regra de "sem alteração funcional visível";
+  - nenhum `Log.*`/`println` no pacote novo;
+  - `git diff --check` limpo.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** (Codex e Claude, de forma independente).
+- Problemas encontrados: nenhum. Não foi necessário prompt de correção.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 6b - modelos e repositorio de times`).
+- Próxima etapa: **FASE 6c — Administração de times** (tela simples para cadastrar time/aprovadores/admins, liberada como bootstrap para `ALLOWED_ADMIN_EMAILS`, sem torná-los aprovadores automaticamente). Sem paradas obrigatórias adicionais.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40
