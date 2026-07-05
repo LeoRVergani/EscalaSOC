@@ -212,6 +212,24 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 6a.1 — Atualizar spec com "Modo Demo completo" (somente documentação)
+
+- Data/hora: 2026-07-05 20:15
+- Fase: FASE 6a.1 — Atualizar spec com Modo Demo completo
+- **Mudança de plano decidida pelo usuário**: antes da tela "Administração de times", será implementado um Modo Demo completo (usuários fake, time `soc-demo`, escala fake, área debug) para validar o fluxo inteiro (solicitar → aceitar → aprovar) sem depender de conta Microsoft real nem da escala real. "Administração de times" foi reagendada de FASE 6c para FASE 6d. FASE 6b (modelos/repositório de times) permanece concluída e commitada, nada foi desfeito.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh`.
+- Arquivo alterado:
+  - `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md` — nova seção "Modo Demo completo (somente debug)" (objetivo, usuários fake, time fake `soc-demo` no Firestore, escala/calendário fake local com os 4 turnos oficiais e casos exigidos — Noite, Madrugada, dias sobrepostos, folgas —, plantão fake só de texto "Plantão", área debug com as ações pedidas, regras de segurança/isolamento — nunca release, nunca token, limpeza restrita a `teamId == "soc-demo"`); lista `## Fases relacionadas` reordenada (6c agora é Modo Demo, 6d Administração de times, 6e seleção de time ativo, 6f Aprovações por time).
+- Revisão Claude:
+  - `git status`/`git diff --stat` conferidos: só `docs/spec/19-*.md` alterado (+ `CODEX_RESULT.md`), nenhum código tocado;
+  - conteúdo da nova seção conferido linha a linha contra o texto exato fornecido no prompt — idêntico;
+  - `git diff --check` limpo.
+- Build: não aplicável (documentação); `versionCode`/`versionName` inalterados.
+- Commit gerado: ver commit seguinte a este log (`docs(swap): fase 6a.1 - spec do modo demo completo`).
+- Próxima etapa: **FASE 6c — Modo Demo completo (implementação)**. Dado o tamanho (usuários fake, time Firestore, gerador de escala fake, plantão fake, área debug com múltiplas ações), avaliar dividir em sub-fases menores antes de gerar o próximo `NEXT_CODEX_PROMPT.md`, seguindo o mesmo padrão usado em FASE 3a/3b.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

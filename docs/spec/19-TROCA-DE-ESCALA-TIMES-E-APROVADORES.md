@@ -138,14 +138,107 @@ O texto visível "Plantão COSI" (e variações como "PLANTÃO COSI") aparece ho
 
 Essa mudança é **só de texto de interface**. Não deve alterar nomes de arquivo (`PlantaoScreen.kt`, `PlantaoWorkbookParser.kt`, `PlantaoLocalStorage.kt` continuam com esses nomes, por causa da regra de manter nomes de arquivos originais), nem o formato/nome esperado do arquivo `Relatorio-PlantaoCOSI.xls`, nem nenhuma lógica de leitura/parser do Plantão.
 
+## Modo Demo completo (somente debug)
+
+### Objetivo
+
+Permitir testar o fluxo inteiro de troca de escala — solicitar, aceitar/recusar, aprovar/rejeitar — sem depender de contas Microsoft reais e sem depender da escala real importada, usando o Firestore real (não um mock local), mas com dados claramente isolados dos dados de produção.
+
+Isso existe **somente em build debug** (`BuildConfig.DEBUG == true`). Nunca deve aparecer, compilar comportamento algum, ou ser acessível em build de release.
+
+### Usuários fake
+
+Três identidades fixas, só para teste local:
+
+- `teste.soc1@ici.tec.br` — técnico solicitante.
+- `teste.soc2@ici.tec.br` — técnico destino.
+- `aprovador.soc@ici.tec.br` — aprovador do time demo.
+
+Essas identidades preenchem `UserSession`/`UserSessionStorage` localmente (mesmo mecanismo já usado pelo botão de debug "Simular login" das fases anteriores), sem passar pelo MSAL. O login Microsoft real (`MicrosoftAuthManager`, `signIn()`) não é alterado, não é substituído e continua funcionando normalmente em paralelo.
+
+### Time fake no Firestore
+
+Documento na coleção `teams` com `teamId = "soc-demo"`, claramente separado do time real `"soc"`:
+
+```json
+{
+  "teamId": "soc-demo",
+  "teamName": "SOC DEMO",
+  "plantaoLabel": "Plantão",
+  "active": true,
+  "approverEmails": ["aprovador.soc@ici.tec.br"],
+  "adminEmails": ["teste.soc1@ici.tec.br", "aprovador.soc@ici.tec.br"],
+  "createdAt": "...",
+  "updatedAt": "..."
+}
+```
+
+Esse documento é criado/atualizado pela própria área de debug (ver seção "Área debug" abaixo), usando `FirestoreTeamRepository` (`data/team/`, já implementado na FASE 6b) — não deve ser criado manualmente no console.
+
+### Escala/calendário fake local
+
+Uma escala fake, gerada localmente no aparelho (sem depender de arquivo `.xls` real nem do parser oficial), cobrindo pelo menos 30 dias, com nomes de colaborador compatíveis com a lógica já existente de seleção de analista/leitura de turnos por dia (`ScaleSession`, `validCollaborators()`, `DayShiftsReader`):
+
+- `teste.soc1`
+- `teste.soc2`
+- `aprovador.soc`
+
+Turnos oficiais usados na escala fake, iguais aos já existentes em `ShiftType`:
+
+- Madrugada: 01:00–07:00
+- Manhã: 07:00–13:00
+- Tarde: 13:00–19:00
+- Noite: 19:00–01:00
+
+A escala fake precisa conter, no período gerado:
+
+- dias em que `teste.soc1` trabalha;
+- dias em que `teste.soc2` trabalha;
+- pelo menos um dia em que os dois trabalham, em turnos diferentes (para poder testar uma solicitação de troca fazendo sentido);
+- folgas para ambos;
+- pelo menos um turno de Noite;
+- pelo menos um turno de Madrugada.
+
+Essa escala fake deve poder ser carregada na tela Escala normal (`CalendarScreen`) através do fluxo comum já existente (`ScaleSession.updateParseResult`/`ScaleParseResult`), sem precisar de nenhuma tela nova de calendário. Carregar a escala demo é uma ação disparada pela área de debug, que gera os dados e popula `ScaleSession` como se fosse uma importação normal — sem alterar `ScaleWorkbookParser` nem o fluxo de importação real.
+
+### Plantão fake
+
+Dados de plantão fake, só para teste, exibidos com o texto "Plantão" (não "Plantão COSI" — ver seção "Pendência de UI" já existente neste documento). Não deve alterar `PlantaoWorkbookParser`, `PlantaoLocalStorage` nem o fluxo real de importação de plantão; os dados fake populam a mesma estrutura de dados (`PlantaoData`/`PlantaoShift`) diretamente em memória/local, sem exigir um arquivo `.xls` de plantão.
+
+### Área debug
+
+Uma área nova, visível **somente quando `BuildConfig.DEBUG` for verdadeiro**, com ações:
+
+- entrar como `teste.soc1`;
+- entrar como `teste.soc2`;
+- entrar como `aprovador.soc`;
+- carregar escala demo (gera e aplica a escala fake descrita acima);
+- criar/atualizar o time demo `soc-demo` no Firestore;
+- opcionalmente, limpar solicitações demo — **restrito exclusivamente** a documentos de `shift_swap_requests` cujo campo `teamId` seja `"soc-demo"`. Nunca deve apagar nem tocar em documentos com outro `teamId` (incluindo o `"soc"` real ou solicitações antigas sem `teamId`).
+
+Textos visíveis nessa área devem deixar claro que é ambiente de teste: por exemplo "Modo demo", "Dados fake", "Somente debug".
+
+### Regras de segurança e isolamento
+
+- nunca aparecer, nunca ser acessível, nunca ser compilado em build de release;
+- nunca alterar ou interferir no login Microsoft real;
+- nunca logar token, authorization code, refresh token ou access token;
+- nunca apagar documentos reais — qualquer ação destrutiva do modo demo é restrita a `teamId == "soc-demo"`;
+- nunca sobrescrever a escala real do usuário sem uma ação explícita (carregar a escala demo é, em si, uma ação explícita disparada pelo próprio usuário na área de debug — mas o app não deve fazer isso sozinho/automaticamente);
+- não requer Cloud Functions, FCM/push, `firestore.rules` ou dashboard web — usa a mesma leitura/escrita Firestore direta já usada pelo app.
+
+### Relação com as fases anteriores
+
+O Modo Demo completo substitui e amplia o que estava previsto como "FASE 6f: modo de teste com usuários fake (debug only)" — a ideia de simular 3 identidades continua, mas agora inclui também escala fake completa e o time demo `soc-demo`, permitindo testar o ciclo inteiro (solicitar → aceitar → aprovar) sem tocar em dados reais.
+
 ## Fases relacionadas
 
 Esta spec (`19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md`) é a base para:
 
-- FASE 6b: modelos (`TeamConfig`) e repositório (`TeamRepository`/`FirestoreTeamRepository`) de times, sem UI.
-- FASE 6c: tela "Administração de times".
-- FASE 6d: seleção de time ativo no Perfil, uso do time ativo ao criar solicitação.
-- FASE 6e: tela "Aprovações" com escopo por time.
-- FASE 6f: modo de teste com usuários fake (debug only).
+- FASE 6b: modelos (`TeamConfig`) e repositório (`TeamRepository`/`FirestoreTeamRepository`) de times, sem UI. **Concluída.**
+- FASE 6c: Modo Demo completo (usuários fake, time `soc-demo`, escala fake, área debug) — ver seção "Modo Demo completo" acima.
+- FASE 6d: tela "Administração de times" (cadastro real de times/aprovadores/admins).
+- FASE 6e: seleção de time ativo no Perfil, uso do time ativo ao criar solicitação.
+- FASE 6f: tela "Aprovações" com escopo por time.
 
 Cada uma dessas fases deve ser implementada separadamente, com prompt próprio, build e revisão antes de avançar para a próxima — não pular fases.
