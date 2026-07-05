@@ -36,6 +36,8 @@ Ela representa uma solicitação de troca entre dois técnicos, com dados mínim
 - `notes`: observações livres, quando existirem.
 - `sourceScalePeriod`: período da escala local usada como referência.
 - `sourceScaleVersionOrImportDate`: versão, nome do arquivo ou data de importação da escala usada como referência.
+- `teamId`: identificador do time ao qual a solicitação pertence (ex.: `"soc"`, `"noc"`). Ver `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md`.
+- `teamName`: nome de exibição do time no momento da criação da solicitação.
 
 ## Status oficiais
 
@@ -67,4 +69,3 @@ Essa cópia resumida não substitui a planilha. Ela serve apenas para manter o s
 O identificador funcional dos usuários deve ser o e-mail/UPN Microsoft normalizado.
 
 O nome da escala deve ser armazenado separadamente, porque ele representa o vínculo com a planilha e pode variar por acento, abreviação ou formato.
-

@@ -93,7 +93,7 @@ Textos de status:
 
 ## Tela Aprovações
 
-Visível apenas para coordenador.
+Visível apenas para aprovadores do(s) time(s) do usuário logado.
 
 Objetivo: listar trocas em `AGUARDANDO_COORDENADOR`.
 
@@ -113,7 +113,7 @@ Ações:
 - rejeitar;
 - preencher motivo ou observação opcional quando existir campo.
 
-O usuário sem permissão de coordenador não deve ver essa área.
+O usuário sem permissão de aprovador não deve ver essa área.
 
 ## Perfil
 
@@ -123,10 +123,11 @@ O Perfil pode mostrar:
 - e-mail;
 - nome de exibição;
 - papel de técnico;
-- indicador de coordenador, quando aplicável;
+- indicador de aprovador (e de qual time), quando aplicável;
 - indicador de ADM, quando aplicável;
 - botão para abrir "Trocas";
-- botão para abrir "Aprovações" apenas para coordenador;
+- botão para abrir "Aprovações" apenas para aprovador;
+- seleção de time ativo, quando houver mais de um time disponível;
 - opção de sair da conta, se for seguro e simples na fase implementada.
 
 O card ADM atual deve ser preservado.
@@ -140,4 +141,3 @@ O card ADM atual deve ser preservado.
 - usar textos simples;
 - não remover estados vazios existentes sem equivalente;
 - não transformar a troca em uma nova aba principal sem decisão explícita.
-

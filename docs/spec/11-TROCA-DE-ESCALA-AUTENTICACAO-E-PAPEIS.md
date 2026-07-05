@@ -1,5 +1,7 @@
 # Troca de Escala - Autenticação e Papéis
 
+> **Atualização (multi-time):** o modelo de "Coordenador/Supervisor" único e global descrito nas seções abaixo foi substituído por aprovadores por time. Ver `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md` para o modelo atual. Este documento é mantido por contexto histórico; onde houver conflito, `19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md` prevalece.
+
 ## Modelo de login
 
 A troca de escala deve reaproveitar o login Microsoft corporativo já existente no projeto, usando `MicrosoftAuthManager` sempre que possível. O objetivo é evitar uma segunda tela de cadastro ou senha dentro do app.

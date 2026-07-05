@@ -161,6 +161,33 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 6a — Atualizar spec multi-time (somente documentação)
+
+- Data/hora: 2026-07-05 19:35
+- Fase: FASE 6a — Atualizar spec multi-time
+- **Mudança de arquitetura decidida pelo usuário**: não haverá `AdminConfig.ALLOWED_COORDINATOR_EMAILS` global. O app passa a suportar múltiplos times do ICI (SOC, NOC, futuros), cada um com seus próprios aprovadores/admins guardados no Firestore (coleção `teams`), não numa lista fixa embarcada no APK. A antiga FASE 6 (Coordenador) foi dividida em 6a (esta) até 6f.
+- Objetivo desta sub-fase: atualizar `docs/spec/` para refletir a nova arquitetura multi-time, sem tocar em nenhum código.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh`.
+- Arquivo criado:
+  - `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md` — documento principal da nova arquitetura: terminologia oficial ("Time", "Aprovações", "Aprovador", "Administração de times", evitando "coordenador" em texto novo), separação de papéis (ADM da escala x Administração de times x Aprovador x Técnico), modelo `TeamConfig`, coleção Firestore `teams` (com exemplos `soc`/`noc` exatamente como pedido pelo usuário), novos campos `teamId`/`teamName` em `ShiftSwapRequest`, regra de escopo de aprovação por time, compatibilidade com campos já existentes (`coordinatorEmail`/`coordinatorName`/status `*_COORDENADOR` mantidos por não exigirem migração), bootstrap via `ALLOWED_ADMIN_EMAILS`, seleção de time ativo, fallback temporário `"soc"`, modo de teste com 3 usuários fake (debug only), e pendência documentada de renomear "Plantão COSI" → "Plantão" na UI (com localização exata em `PlantaoScreen.kt`).
+- Arquivos alterados (edições pontuais, nada removido):
+  - `docs/spec/11-TROCA-DE-ESCALA-AUTENTICACAO-E-PAPEIS.md` — nota no topo apontando para o doc 19 como fonte atual sobre papéis/aprovação.
+  - `docs/spec/14-TROCA-DE-ESCALA-FIREBASE.md` — nota no topo sobre a nova coleção `teams`.
+  - `docs/spec/12-TROCA-DE-ESCALA-MODELO-DE-DADOS.md` — adicionados campos `teamId`/`teamName` na lista de campos de `ShiftSwapRequest`.
+  - `docs/spec/13-TROCA-DE-ESCALA-FLUXOS-E-ESTADOS.md` — "Fluxo 4 - Coordenador responde" renomeado para "Fluxo 4 - Aprovador responde", terminologia ajustada, nota de escopo por time adicionada, referência a `ALLOWED_COORDINATOR_EMAILS` removida do texto.
+  - `docs/spec/15-TROCA-DE-ESCALA-TELAS-E-UX.md` — seção "Tela Aprovações" e "Perfil" com terminologia "aprovador"/"time" no lugar de "coordenador"; adicionado item "seleção de time ativo" no Perfil.
+- Revisão Claude:
+  - `git status`/`git diff --name-only` conferidos: **nenhum arquivo `.kt`/`.kts`/`AndroidManifest.xml` foi tocado**, só os 5 arquivos de spec + 1 novo;
+  - conteúdo do novo arquivo 19 conferido linha a linha contra o texto exato fornecido no prompt — idêntico, sem desvios;
+  - diffs dos 5 arquivos existentes conferidos: só as notas/edições pedidas, nenhum conteúdo histórico removido (a única alteração "extra" foi a remoção de uma linha em branco final em 2 arquivos, sem efeito de conteúdo);
+  - `git diff --check` limpo.
+- Build: não aplicável (regra do projeto para alteração só de documentação); `versionCode`/`versionName` não alterados.
+- Problemas encontrados: nenhum. Não foi necessário prompt de correção.
+- Commit gerado: ver commit seguinte a este log (`docs(swap): fase 6a - spec multi-time e aprovadores`).
+- Próxima etapa: **FASE 6b — Modelos e repositório de times** (`TeamConfig`, `TeamRepository`, `FirestoreTeamRepository`, ler/gravar coleção `teams`), sem UI ainda. Não depende de nenhuma parada obrigatória adicional (Firebase/Firestore já configurado desde a FASE 3b).
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

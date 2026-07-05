@@ -1,5 +1,7 @@
 # Troca de Escala - Firebase
 
+> **Atualização (multi-time):** além da coleção `shift_swap_requests` descrita abaixo, agora existe também a coleção `teams` (times e seus aprovadores). Ver `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md`.
+
 ## Arquitetura proposta
 
 A comunicação entre aparelhos precisa de backend centralizado. Banco local, `localStorage` ou estado em memória não resolvem o problema, porque o técnico destino e o coordenador usam outros dispositivos.

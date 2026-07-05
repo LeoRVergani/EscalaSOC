@@ -47,17 +47,19 @@ Texto de confirmação recomendado:
 
 O técnico destino só pode responder pedidos destinados ao próprio e-mail Microsoft.
 
-## Fluxo 4 - Coordenador responde
+## Fluxo 4 - Aprovador responde
 
-1. Coordenador abre "Aprovações".
+1. Aprovador abre "Aprovações".
 2. App lista solicitações em `AGUARDANDO_COORDENADOR`.
-3. Coordenador confere os dois técnicos, datas, horários e turnos.
-4. Coordenador aprova ou rejeita.
+3. Aprovador confere os dois técnicos, datas, horários e turnos.
+4. Aprovador aprova ou rejeita.
 5. Se aprovar, status muda para `APROVADA_COORDENADOR`.
 6. Se rejeitar, status muda para `RECUSADA_COORDENADOR`.
 7. Técnicos envolvidos são avisados quando possível.
 
-Somente usuário cujo e-mail esteja em `ALLOWED_COORDINATOR_EMAILS` pode ver e executar esse fluxo.
+Somente aprovador pode ver e executar esse fluxo.
+
+Um aprovador só vê e só pode agir sobre solicitações do(s) time(s) em que seu e-mail está em `approverEmails` (ver `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md`).
 
 ## Fluxo 5 - Cancelamento
 
@@ -85,4 +87,3 @@ Status finais:
 - `RECUSADA_COORDENADOR`
 - `CANCELADA_SOLICITANTE`
 - `EXPIRADA`
-
