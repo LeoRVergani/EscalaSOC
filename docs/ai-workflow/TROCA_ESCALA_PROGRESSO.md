@@ -29,7 +29,10 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ### Teste manual (QA)
 
-- Build debug instalado e aberto no emulador `EscalaSOC_API_37` para conferência visual do novo card em Perfil.
+- Build debug instalado e aberto no emulador `EscalaSOC_API_37`.
+- Confirmado visualmente: card "Administração da escala" (ADM) inalterado; novo card "Conta corporativa" aparece logo abaixo, separado, com visual dark premium consistente.
+- Para exercitar os dois estados (deslogado/logado) sem depender de conta Microsoft real, foi adicionado um botão temporário "Simular login (debug)" — gated por `BuildConfig.DEBUG`, sem tela de senha, sem tocar em `MicrosoftAuthManager` — que preenche `UserSession`/`UserSessionStorage` com um e-mail fake (`teste.dev@ici.tec.br`). Estado logado (nome, e-mail, "Sair da conta") e logout testados com sucesso.
+- Essa alteração de debug foi **revertida** (`git checkout --`) imediatamente após o teste e **não foi commitada**; `git diff HEAD` confirmado vazio antes de prosseguir.
 - **Login Microsoft real não foi executado** — está na lista de paradas obrigatórias do MODO MAESTRO (exige conta corporativa real e aprovação de permissões). Fica pendente de teste manual pelo usuário em dispositivo/conta real.
 
 ---
