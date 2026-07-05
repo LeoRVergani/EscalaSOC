@@ -4,6 +4,36 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 1 — Sessão Microsoft para usuário comum
+
+- Data/hora: 2026-07-05 17:10
+- Fase: FASE 1 — Sessão Microsoft para usuário comum
+- Objetivo: permitir que o técnico comum entre com conta Microsoft corporativa (reaproveitando `MicrosoftAuthManager.signIn()`), guardar essa sessão localmente e tentar associar automaticamente com o colaborador da escala.
+- Executor: Codex (via `docs/ai-workflow/NEXT_CODEX_PROMPT.md`).
+- Arquivos criados:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/session/UserSessionStorage.kt`
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/session/UserSession.kt`
+- Arquivos alterados:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/SettingsScreen.kt` (novo card "Conta corporativa" abaixo do card ADM, sem alterar o card ADM)
+  - `app/build.gradle.kts` (`versionCode` 14 → 15, `versionName` 1.8.1 → 1.9.0)
+- Revisão Claude:
+  - `git diff --stat` e `git diff --check` limpos.
+  - `git diff` revisado linha a linha: mudança aditiva, sem tocar `ScaleSession.kt`, `MicrosoftAuthManager.kt`, `MicrosoftGraphClient.kt`, `MicrosoftGraphModels.kt`, parser, admin, cloud, update, `AndroidManifest.xml` ou `docs/spec/`.
+  - Confirmado reuso de `ScaleParseResult.validCollaborators()` e `Context.findActivity()` já existentes (sem duplicar código).
+  - Nenhum token, authorization code, refresh token ou access token é armazenado/logado — só `userEmail`/`userDisplayName`.
+  - Card "Administração da escala" intacto.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL**, confirmado de forma independente por Claude (além do relatório do Codex em `docs/ai-workflow/CODEX_RESULT.md`). Únicos avisos são deprecations pré-existentes (MSAL `acquireTokenSilentAsync`/`acquireToken`/`signIn`, `Icons.Filled.Help`), não introduzidos por esta fase.
+- Problemas encontrados: nenhum. Não foi necessário prompt de correção.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 1 - sessão Microsoft para usuário comum`).
+- Próxima etapa: FASE 2 — Modelos e repositório Firebase da troca (bloqueada por criação de projeto Firebase/`google-services.json`, que é decisão/ação do usuário).
+
+### Teste manual (QA)
+
+- Build debug instalado e aberto no emulador `EscalaSOC_API_37` para conferência visual do novo card em Perfil.
+- **Login Microsoft real não foi executado** — está na lista de paradas obrigatórias do MODO MAESTRO (exige conta corporativa real e aprovação de permissões). Fica pendente de teste manual pelo usuário em dispositivo/conta real.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

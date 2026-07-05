@@ -66,6 +66,8 @@ import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
 import br.com.leorvergani.escalasoc.data.notifications.NotificationSettings
 import br.com.leorvergani.escalasoc.data.notifications.PauseWindowShiftTypes
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.session.UserSession
+import br.com.leorvergani.escalasoc.data.session.UserSessionStorage
 import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAuthManager
 import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftGraphClient
 import br.com.leorvergani.escalasoc.data.update.AppUpdateManager
@@ -93,6 +95,7 @@ import br.com.leorvergani.escalasoc.ui.theme.SocTertiary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -169,6 +172,7 @@ fun SettingsScreen(onOpenPlantao: () -> Unit = {}) {
 
 
         AdminScaleCard()
+        UserMicrosoftAccountCard()
 
         NotificationSettingsCard(
             settings = notificationSettings,
@@ -212,6 +216,125 @@ fun SettingsScreen(onOpenPlantao: () -> Unit = {}) {
             }
         )
     }
+}
+
+@Composable
+private fun UserMicrosoftAccountCard() {
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val storage = remember(context) { UserSessionStorage(context.applicationContext) }
+    var message by remember { mutableStateOf("") }
+    val userEmail = UserSession.userEmail.orEmpty()
+    val userDisplayName = UserSession.userDisplayName.orEmpty()
+
+    LaunchedEffect(storage) {
+        UserSession.restore(storage)
+    }
+
+    SocCard(borderColor = SocTertiary.copy(alpha = 0.25f)) {
+        Text("Conta corporativa", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        if (UserSession.isLoggedIn) {
+            Text("Conta conectada.", color = SocTertiary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            if (userDisplayName.isNotBlank()) {
+                Text(userDisplayName, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(userEmail, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (message.isNotBlank()) Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            TextButton(
+                onClick = {
+                    if (activity == null) {
+                        message = "Não foi possível sair da conta neste momento."
+                        return@TextButton
+                    }
+                    message = "Saindo da conta..."
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            runCatching { MicrosoftAuthManager(activity).signOut() }
+                            storage.clear()
+                        }
+                        UserSession.clear()
+                        message = "Conta desconectada."
+                    }
+                }
+            ) { Text("Sair da conta", color = SocPrimary) }
+        } else {
+            Text("Entre para identificar seu usuário no app.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (message.isNotBlank()) Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            TextButton(
+                onClick = {
+                    if (activity == null) {
+                        message = "Não foi possível abrir o login Microsoft."
+                        return@TextButton
+                    }
+                    message = "Abrindo login Microsoft..."
+                    scope.launch {
+                        val loginResult = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val auth = MicrosoftAuthManager(activity)
+                                val account = auth.signIn()
+                                val token = auth.accessToken()
+                                val graphAccount = runCatching { MicrosoftGraphClient().me(token) }.getOrNull()
+                                val email = (graphAccount?.username ?: account.username).orEmpty().trim().lowercase()
+                                val displayName = (graphAccount?.displayName ?: account.displayName).orEmpty().trim()
+                                if (email.isBlank()) {
+                                    UserLoginResult(null, null, "Não foi possível identificar a conta.")
+                                } else {
+                                    storage.userEmail = email
+                                    storage.userDisplayName = displayName.takeIf { it.isNotBlank() }
+                                    UserLoginResult(email, displayName.takeIf { it.isNotBlank() }, "Conta conectada.")
+                                }
+                            }.getOrElse {
+                                UserLoginResult(null, null, "Não foi possível conectar a conta.")
+                            }
+                        }
+                        if (loginResult.email != null) {
+                            UserSession.update(loginResult.email, loginResult.displayName)
+                            val associated = associateMicrosoftUserWithScale(loginResult.email, loginResult.displayName)
+                            message = if (associated != null) {
+                                "${loginResult.message} Analista associado: $associated."
+                            } else {
+                                "${loginResult.message} Selecione o analista manualmente se necessário."
+                            }
+                        } else {
+                            message = loginResult.message
+                        }
+                    }
+                }
+            ) { Text("Entrar com conta corporativa", color = SocPrimary) }
+        }
+    }
+}
+
+private data class UserLoginResult(
+    val email: String?,
+    val displayName: String?,
+    val message: String
+)
+
+private fun associateMicrosoftUserWithScale(email: String, displayName: String?): String? {
+    val collaborators = ScaleSession.lastParseResult?.validCollaborators().orEmpty()
+    if (collaborators.isEmpty()) return null
+
+    val probes = buildSet {
+        add(email.normalizedIdentity())
+        email.substringBefore('@').takeIf { it.isNotBlank() }?.let { add(it.normalizedIdentity()) }
+        displayName?.takeIf { it.isNotBlank() }?.let { add(it.normalizedIdentity()) }
+    }.filter { it.isNotBlank() }
+
+    val matches = collaborators
+        .filter { collaborator -> collaborator.normalizedIdentity() in probes }
+        .distinct()
+
+    return matches.singleOrNull()?.also { ScaleSession.selectedCollaborator = it }
+}
+
+private fun String.normalizedIdentity(): String {
+    val withoutAccents = Normalizer.normalize(trim(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+    return withoutAccents
+        .lowercase()
+        .replace(Regex("\\s+"), "")
 }
 
 @Composable
