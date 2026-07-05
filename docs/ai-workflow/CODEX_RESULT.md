@@ -1,65 +1,31 @@
-Implementada a FASE 3a.
+FASE 3b implementada e registrada em [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md).
 
-Criado [ShiftSwapModels.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/swap/ShiftSwapModels.kt) com:
+Arquivos criados:
+- [ShiftSwapRepository.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/swap/ShiftSwapRepository.kt)
+- [FirestoreShiftSwapRepository.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/swap/FirestoreShiftSwapRepository.kt)
+- [ShiftSwapFirestoreMapper.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/swap/ShiftSwapFirestoreMapper.kt)
 
-- `ShiftSwapStatus`
-- `ShiftSwapShiftSummary`
-- `ShiftSwapParticipant`
-- `ShiftSwapRequest`
-- helpers puros de transição: `validNextStatuses`, `canTransitionTo`, `isFinalStatus`
+Arquivos alterados:
+- [gradle/libs.versions.toml](/home/lvergani/AndroidStudioProjects/EscalaSOC/gradle/libs.versions.toml)
+- [build.gradle.kts](/home/lvergani/AndroidStudioProjects/EscalaSOC/build.gradle.kts)
+- [app/build.gradle.kts](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/build.gradle.kts)
+- [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md)
 
-Atualizei [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md) com a entrega obrigatória, incluindo a saída do build.
+Build executado: `./gradlew clean assembleDebug` passou com `BUILD SUCCESSFUL in 2m 44s`.
 
-Validação: `./gradlew clean assembleDebug` passou com `BUILD SUCCESSFUL in 20s`. Só apareceram avisos já existentes de deprecation/MSAL e o aviso de strip da lib `androidx.graphics.path`.
+Versão atualizada: `versionCode 16`, `versionName "1.10.0"`. `ShiftSwapModels.kt` não foi editado. O plugin `google-services` foi aplicado condicionalmente. Não implementei UI, Cloud Functions, FCM, regras Firestore, Auth/Analytics, nem toquei no `google-services.json`.
 
-Não criei Firebase, repositório, UI, ViewModel, navegação, dependência Gradle, `ALLOWED_COORDINATOR_EMAILS`, nem alterei `versionCode`/`versionName`. Não fiz commit.
-pe` reutilizando `domain/model/ShiftType.kt`
-  - `label: String`
-  - `startTime: LocalTime?`
-  - `endTime: LocalTime?`
-- `data class ShiftSwapParticipant`
-  - `email: String`
-  - `displayName: String?`
-  - `scaleName: String?`
-- `data class ShiftSwapRequest`
-  - `id: String`
-  - `requester: ShiftSwapParticipant`
-  - `target: ShiftSwapParticipant`
-  - `requesterShift: ShiftSwapShiftSummary`
-  - `targetShift: ShiftSwapShiftSummary`
-  - `status: ShiftSwapStatus`
-  - `createdAt: Instant`
-  - `updatedAt: Instant`
-  - `targetRespondedAt: Instant?`
-  - `coordinatorRespondedAt: Instant?`
-  - `coordinatorEmail: String?`
-  - `coordinatorName: String?`
-  - `rejectReason: String?`
-  - `notes: String?`
-  - `sourceScalePeriod: String?`
-  - `sourceScaleVersionOrImportDate: String?`
-- Funcoes/propriedade utilitarias puras:
-  - `ShiftSwapStatus.validNextStatuses(): Set<ShiftSwapStatus>`
-  - `ShiftSwapStatus.canTransitionTo(nextStatus: ShiftSwapStatus): Boolean`
-  - `ShiftSwapStatus.isFinalStatus: Boolean`
+Observação: `docs/ai-workflow/NEXT_CODEX_PROMPT.md` e `referencias/claude/escala-soc/build/` continuam não rastreados e fora do escopo; não mexi neles.
+# Implementacao
 
-## Confirmacoes de escopo
+- `ShiftSwapRepository` define operacoes `suspend fun` com retorno `Result<T>` para criar, aceitar, recusar, aprovar, rejeitar, cancelar e listar solicitacoes.
+- `FirestoreShiftSwapRepository` usa `FirebaseFirestore.getInstance()` e a colecao `shift_swap_requests`.
+- As mudancas de status rodam em transacao Firestore, leem o documento atual, validam `current.status.canTransitionTo(nextStatus)` e so entao gravam a nova versao.
+- Conversao de `Task` para suspensao foi feita com `suspendCancellableCoroutine`, sem adicionar `kotlinx-coroutines-play-services`.
+- Operacoes de Firestore foram encapsuladas em `Dispatchers.IO`.
+- `ShiftSwapFirestoreMapper` achata/desachata os campos flat especificados, converte `Instant` <-> `Timestamp`, `LocalDate`/`LocalTime` <-> strings ISO-8601, e ignora documentos invalidos/desconhecidos retornando `null` no mapper de leitura.
 
-- Implementada somente a FASE 3a.
-- Nao foi criado `ShiftSwapRepository`.
-- Nao foi criada interface ou implementacao de repositorio.
-- Nao foi adicionado Firebase, Firestore, `google-services.json`, `firestore.rules` ou Cloud Functions.
-- Nao foi criada UI, ViewModel, navegacao ou chamada real de solicitacao de troca.
-- Nao foi usado `ALLOWED_ADMIN_EMAILS`.
-- Nao foi criado `ALLOWED_COORDINATOR_EMAILS`.
-- Nao foi alterado Gradle.
-- Nao foi alterado `versionCode`.
-- Nao foi alterado `versionName`.
-- Nao foi copiado APK.
-- Nao foi criado ou atualizado `version.json`.
-- Nao foram alterados arquivos em `docs/spec/`.
-
-## Resultado do build
+## Build
 
 Comando executado:
 
@@ -67,77 +33,28 @@ Comando executado:
 ./gradlew clean assembleDebug
 ```
 
-Resultado: BUILD SUCCESSFUL.
+Resultado: passou.
 
-Saida:
+Saida final:
 
 ```text
-Calculating task graph as configuration cache cannot be reused because a build logic input of type 'IsTerminalSmartValueSource' has changed.
-> Task :app:preBuild UP-TO-DATE
-> Task :app:generateDebugAssets UP-TO-DATE
-> Task :app:preDebugBuild UP-TO-DATE
-> Task :app:clean
-> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
-> Task :app:generateDebugBuildConfig
-> Task :app:writeDebugSigningConfigVersions
-> Task :app:extractDeepLinksDebug
-> Task :app:mapDebugSourceSetPaths
-> Task :app:generateDebugResources
-> Task :app:validateSigningDebug
-> Task :app:writeDebugAppMetadata
-> Task :app:javaPreCompileDebug
-> Task :app:desugarDebugFileDependencies
-> Task :app:createDebugCompatibleScreenManifests
-> Task :app:mergeDebugJniLibFolders
-> Task :app:packageDebugResources
-> Task :app:mergeDebugAssets
-> Task :app:processDebugNavigationResources
-> Task :app:compressDebugAssets
-> Task :app:mergeDebugNativeLibs
-> Task :app:compileDebugNavigationResources
-> Task :app:checkDebugAarMetadata
-
-> Task :app:stripDebugDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
-
-> Task :app:checkDebugDuplicateClasses
-> Task :app:parseDebugLocalResources
-> Task :app:generateDebugRFile
-> Task :app:mergeLibDexDebug
-> Task :app:processDebugMainManifest
-> Task :app:processDebugManifest
-> Task :app:processDebugManifestForPackage
-> Task :app:generateDebugGlobalSynthetics
-> Task :app:mergeDebugResources
-> Task :app:processDebugResources
-
-> Task :app:compileDebugKotlin
-w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:81:17 'fun acquireTokenSilentAsync(p0: Array<(out) String!>, p1: String, p2: SilentAuthenticationCallback): Unit' is deprecated. Deprecated in Java.
-w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:102:17 'fun acquireToken(p0: Activity, p1: Array<(out) String!>, p2: AuthenticationCallback): Unit' is deprecated. Deprecated in Java.
-w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:137:17 'fun signIn(p0: Activity, p1: String?, p2: Array<(out) String!>, p3: AuthenticationCallback): Unit' is deprecated. Deprecated in Java.
-w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/ui/components/Common.kt:146:43 'val Icons.Filled.Help: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Help.
-
-> Task :app:processDebugJavaRes
-> Task :app:compileDebugJavaWithJavac
-> Task :app:mergeExtDexDebug
 > Task :app:dexBuilderDebug
 > Task :app:mergeProjectDexDebug
-> Task :app:mergeDebugJavaResource
 > Task :app:packageDebug
 > Task :app:assembleDebug
 > Task :app:createDebugApkListingFileRedirect
 
-BUILD SUCCESSFUL in 20s
-39 actionable tasks: 39 executed
-Configuration cache entry stored.
+BUILD SUCCESSFUL in 2m 44s
+40 actionable tasks: 40 executed
 ```
 
-Avisos observados: deprecations ja existentes em `MicrosoftAuthManager.kt`/`Common.kt` e aviso de strip de `libandroidx.graphics.path.so`. Nenhum erro.
+Observacao: durante o build apareceram apenas avisos de deprecacao ja conhecidos em `MicrosoftAuthManager.kt` e `Icons.Filled.Help`, nao relacionados a esta fase.
 
-## Uso previsto na FASE 3b
+## Consumo pela FASE 4/UI
 
-Na FASE 3b, quando o projeto Firebase estiver pronto e o `google-services.json` for fornecido, estes modelos devem ser a base do `ShiftSwapRepository` e da implementacao Firestore. A fase futura devera criar os conversores/mapeamento para documentos Firestore, validar transicoes de status e gravar os snapshots de tecnico/turno sem alterar a planilha oficial.
+A futura UI de solicitacoes deve instanciar `FirestoreShiftSwapRepository()` e chamar a interface `ShiftSwapRepository`: criar pedido com status `PENDENTE_TECNICO_DESTINO`, listar enviados por `requester.email`, listar recebidos por `target.email`, aceitar/recusar/cancelar por `id` e listar `AGUARDANDO_COORDENADOR` para a futura area de coordenador.
 
-## Duvidas ou bloqueios
+## Duvidas/Bloqueios
 
-Nenhum bloqueio tecnico nesta fase. A proxima fase com repositorio Firestore continua bloqueada ate a criacao/configuracao do projeto Firebase e fornecimento do `google-services.json`.
+- Nenhum bloqueio de build.
+- As regras de seguranca do Firestore configuradas no console (modo teste vs. producao) podem impedir leitura/escrita em runtime. Esta fase nao criou nem ajustou `firestore.rules`, conforme escopo.

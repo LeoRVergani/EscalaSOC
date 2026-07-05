@@ -63,6 +63,44 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 3b — Repositório Firestore da troca de escala
+
+- Data/hora: 2026-07-05 18:15
+- Fase: FASE 3b — Repositório Firestore da troca de escala
+- Objetivo: adicionar Firebase/Firestore mínimo ao projeto e implementar o repositório real da troca de escala (`ShiftSwapRepository` + `FirestoreShiftSwapRepository` + mapeador), usando os modelos da FASE 3a, sem UI, sem Cloud Functions, sem push.
+- Pré-requisito do usuário: projeto Firebase `escalaici` criado, Firestore ativado, `app/google-services.json` colocado localmente em `app/` (package_name confirmado por Claude antes da tarefa).
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh`.
+- Auditoria prévia (Claude, antes de gerar o prompt):
+  - confirmado `app/google-services.json` existe e `package_name` bate com `br.com.leorvergani.escalasoc`;
+  - confirmado projeto 100% Kotlin DSL, nenhum plugin/dependência Firebase pré-existente;
+  - confirmado `settings.gradle.kts` já resolve `google()`/`mavenCentral()`, sem necessidade de mudança de repositório;
+  - identificado que `google-services.json` NÃO estava no `.gitignore` — corrigido por Claude (`/app/google-services.json` adicionado ao `.gitignore`, commit `b747890`), seguindo o mesmo padrão de `keystore.properties`/`local.properties`;
+  - pesquisado versões atuais: plugin `com.google.gms.google-services` 4.5.0, `firebase-bom` 34.15.0, sem sufixo `-ktx` (descontinuado).
+- Arquivos criados:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/swap/ShiftSwapRepository.kt` — interface com 9 operações `suspend fun` (`createRequest`, `acceptByTarget`, `refuseByTarget`, `approveByCoordinator`, `rejectByCoordinator`, `cancelByRequester`, `listSentByEmail`, `listReceivedByEmail`, `listAwaitingCoordinator`), todas retornando `Result<T>`.
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/swap/FirestoreShiftSwapRepository.kt` — implementação usando `FirebaseFirestore.getInstance()`, coleção `shift_swap_requests`; mudanças de status rodam em `firestore.runTransaction` (lê o documento, valida `current.status.canTransitionTo(nextStatus)` usando a função já existente da FASE 3a, só então grava); conversão `Task`→`suspend` via `suspendCancellableCoroutine` manual (sem `kotlinx-coroutines-play-services`), tudo em `Dispatchers.IO`.
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/swap/ShiftSwapFirestoreMapper.kt` — achata/desachata `ShiftSwapRequest` para os nomes de campo flat da spec 12; `Instant` ↔ `com.google.firebase.Timestamp`; `LocalDate`/`LocalTime` ↔ `String` ISO-8601; leitura defensiva (retorna `null` em documento inválido/desconhecido em vez de lançar exceção).
+- Arquivos alterados:
+  - `gradle/libs.versions.toml` — versões `googleServices`/`firebaseBom`, libs `firebase-bom`/`firebase-firestore`, plugin `google-services`.
+  - `build.gradle.kts` (raiz) — `alias(libs.plugins.google.services) apply false`.
+  - `app/build.gradle.kts` — plugin `google-services` aplicado **condicionalmente** (`if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")`, mesmo padrão do `keystorePropertiesFile.exists()` já usado no arquivo); dependências `firebase-bom`/`firebase-firestore` incondicionais (não exigem o arquivo para compilar); `versionCode` 15 → 16, `versionName` 1.9.0 → 1.10.0.
+- Revisão Claude:
+  - `git status`, `git diff --stat`, `git diff --check` conferidos: só os arquivos esperados, nenhum whitespace/conflito.
+  - `ShiftSwapModels.kt` confirmado intocado (`git diff --stat` vazio para esse arquivo); `AdminConfig.kt` confirmado intocado; nenhum arquivo em `ui/`, `data/admin/`, `data/parser/`, `data/cloud/`, `data/update/`, `data/session/` alterado.
+  - Nenhum `firestore.rules` ou pasta `functions/` criada.
+  - Nenhum `Log.*`/`println` nos 3 arquivos novos — confirmado via grep.
+  - Lógica de transição de status revisada linha a linha: usa `canTransitionTo`/`validNextStatuses` da FASE 3a (não reimplementa); `cancelByRequester` fica automaticamente restrito a partir de `PENDENTE_TECNICO_DESTINO` porque é o único status de onde `CANCELADA_SOLICITANTE` é uma transição válida no mapa da FASE 3a — sem necessidade de checagem especial extra.
+  - Plugin `google-services` confirmado aplicado condicionalmente (build local, que tem o arquivo, mostrou a task `:app:processDebugGoogleServices` rodando; em uma máquina sem o arquivo essa task simplesmente não existiria e o build continuaria passando).
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** (rodado pelo script com Codex e novamente por Claude, de forma independente, ambos sem erro). Avisos são só as deprecations pré-existentes de MSAL/`Icons.Filled.Help`.
+- Problemas encontrados: nenhum. Não foi necessário prompt de correção.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 3b - repositorio Firestore da troca`).
+- Riscos/observações para o futuro:
+  - Regras de segurança do Firestore (modo teste vs. produção, configuradas no console pelo usuário) ainda não foram criadas/ajustadas nesta fase — leitura/escrita podem falhar em runtime dependendo do modo escolhido no console. Isso é esperado; será tratado em fase de segurança dedicada (`docs/spec/16-*.md`).
+  - Nenhuma validação de identidade/autorização acontece no repositório (ex.: não valida se quem chama `approveByCoordinator` é de fato coordenador) — por design desta fase; a spec exige que isso seja reforçado com Cloud Functions/regras server-side antes de uso real (FASE 7/`docs/spec/14-*.md`).
+- Próxima etapa: **FASE 4 — Tela Solicitações** (pedidos recebidos e enviados), consumindo `ShiftSwapRepository`/`FirestoreShiftSwapRepository`. Não depende de nenhuma parada obrigatória adicional — pode prosseguir quando o usuário autorizar.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40
