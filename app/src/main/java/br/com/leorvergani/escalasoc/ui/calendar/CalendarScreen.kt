@@ -312,6 +312,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
     val color = shiftColor(day.type)
     val context = LocalContext.current
     val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
+    var showRequestSwapDialog by remember { mutableStateOf(false) }
     SocCard(borderColor = color.copy(alpha = 0.40f), containerColor = SocSurface.copy(alpha = 0.88f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(PremiumShapes.cardSmall).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -379,6 +380,18 @@ private fun RealDayDetailCard(day: ShiftDay) {
             Text("$label: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
         }
         WeatherMiniCard(date = day.date, repository = weatherRepository)
+        if (day.type.isWorkShift) {
+            androidx.compose.material3.TextButton(onClick = { showRequestSwapDialog = true }) {
+                Text("Solicitar troca", color = SocPrimary)
+            }
+        }
+    }
+
+    if (showRequestSwapDialog) {
+        br.com.leorvergani.escalasoc.ui.swap.RequestSwapDialog(
+            day = day,
+            onDismiss = { showRequestSwapDialog = false }
+        )
     }
 }
 

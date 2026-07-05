@@ -129,6 +129,38 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 5 — Solicitar troca a partir da Escala
+
+- Data/hora: 2026-07-05 19:15
+- Fase: FASE 5 — Solicitar troca a partir da Escala
+- Objetivo: permitir que o técnico logado solicite troca a partir de um dia/turno da tela Escala, gravando uma `ShiftSwapRequest` real no Firestore com status `PENDENTE_TECNICO_DESTINO`.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh`.
+- Arquivo criado:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/ui/swap/RequestSwapDialog.kt` — diálogo auto-contido (`AlertDialog`), sem navegação nova: mostra "Entre com sua conta corporativa..." se não logado; "Selecione seu nome na escala..." se sem `ScaleSession.selectedCollaborator`; "Nenhum colega disponível para troca." se a lista de colegas ficar vazia; senão, passo 1 (grade de `CollaboratorChip`, reaproveitada de `CollaboratorComponents.kt`, excluindo o próprio usuário) e passo 2 (confirmação com o texto exato pedido). Ao confirmar, busca o turno do colega no mesmo dia via `DayShiftsReader.readShiftsForDate` (mesma leitura isolada já usada em `TeamOnDutyCard`), monta o `ShiftSwapRequest` e chama `FirestoreShiftSwapRepository.createRequest`.
+- Arquivo alterado:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/ui/calendar/CalendarScreen.kt` — só a função `RealDayDetailCard`: estado local `showRequestSwapDialog`, botão discreto "Solicitar troca" visível somente quando `day.type.isWorkShift`, abre `RequestSwapDialog`. Nenhuma outra função do arquivo foi tocada.
+  - `app/build.gradle.kts` — `versionCode` 17 → 18, `versionName` 1.11.0 → 1.12.0.
+- **Decisão de design registrada (e-mail do colega)**: o app ainda não tem diretório real de e-mails corporativos por colaborador da escala. O e-mail do destinatário é derivado combinando o nome do colega (normalizado, minúsculo, sem espaços) com o domínio do e-mail de quem está logado — ex.: logado `fulano@ici.tec.br` + colega `altaborda` → `altaborda@ici.tec.br`. Comentário no código deixa isso explícito como simplificação desta fase, a ser substituída por um diretório real de usuários numa fase futura.
+- Revisão Claude:
+  - `git status`, `git diff --stat`, `git diff --check` conferidos: nenhum arquivo de `data/swap/`, sessão, `DayShiftsReader.kt` ou `CollaboratorComponents.kt` editado (só usados); `CalendarScreen.kt` alterado somente dentro de `RealDayDetailCard` (conferido via `git diff` mostrando só 2 hunks nessa função);
+  - nenhum `Log.*`/`println` no arquivo novo;
+  - todos os textos exigidos conferidos byte a byte: "Entre com sua conta corporativa para solicitar troca.", "Selecione seu nome na escala antes de solicitar troca.", "Você quer solicitar troca deste turno com $colega?", "Solicitação enviada.", "Não foi possível enviar a solicitação. Tente novamente.", "Não foi possível identificar o turno de $colega nesse dia.";
+  - validações confirmadas: não permite trocar consigo mesmo (colega atual excluído da lista), não permite sem turno válido (botão só aparece com `day.type.isWorkShift`).
+- **Incidente durante o QA, corrigido antes do commit**: ao simular login para testar (mesmo botão de debug temporário das fases anteriores), desta vez a reversão foi feita com uma edição pontual (`Edit`, removendo exatamente o bloco adicionado) em vez de `git checkout --` no arquivo inteiro — lição aplicada do incidente da FASE 4. `git diff` do arquivo ficou vazio após a reversão, confirmando que voltou exatamente ao estado commitado, sem perder nenhuma mudança de fase anterior.
+- Teste manual (QA) completo no emulador `EscalaSOC_API_37`, de ponta a ponta, com sessão de teste local (não commitada):
+  - Selecionado dia 06/07/2026 (Manhã, 07:00→13:00) na Escala; botão "Solicitar troca" apareceu; dia de folga (05/07) corretamente NÃO mostrou o botão.
+  - Diálogo abriu excluindo "Ivergani" (usuário atual) da lista de colegas; escolhido "altaborda"; confirmação mostrou exatamente "Você quer solicitar troca deste turno com altaborda?".
+  - Ao confirmar: "Solicitação enviada." — gravação real no Firestore confirmada.
+  - Aberto "Trocas de escala" > Enviados (FASE 4): o pedido apareceu com `altaborda@ici.tec.br`, "Seu turno: Manhã, 06/07", "Turno de altaborda@ici.tec.br: Manhã, 06/07" (turno do colega identificado corretamente via `DayShiftsReader` — bate com o card "Quem trabalha nesse dia"), "Status: Aguardando colega", "Criada em: 05/07/2026", botão "Cancelar" disponível — **confirma o pipeline completo de ponta a ponta: Escala → diálogo → Firestore → tela de Solicitações**, funcionando em ambiente real.
+  - Observação de UX menor, não bloqueante e fora do escopo desta fase: como `target.displayName` fica `null` (não temos o nome de exibição real do colega, só o `scaleName`), a tela de Solicitações (FASE 4) mostra o e-mail derivado em vez do nome da escala nesse card específico. Não é um bug — é consequência direta da limitação de diretório já documentada; puramente cosmético, pode ser revisado numa fase de polimento futura.
+  - Solicitação de teste (`altaborda@ici.tec.br`, 06/07/2026) ficou registrada no Firestore do projeto `escalaici`; não foi cancelada/removida, fica como dado de teste visível para quem quiser conferir no console.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** (Codex + Claude, de forma independente, incluindo depois de reverter a alteração de debug).
+- Problemas encontrados: só o incidente de reversão descrito acima, tratado com a lição da FASE 4 (edição pontual em vez de `checkout` do arquivo inteiro) — sem impacto no resultado final.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 5 - solicitar troca a partir da escala`).
+- Próxima etapa: **FASE 6 — Tela Coordenador / Aprovações**, que exige criar `AdminConfig.ALLOWED_COORDINATOR_EMAILS` (separado de `ALLOWED_ADMIN_EMAILS`) — recomenda-se confirmar com o usuário os e-mails reais dos coordenadores antes de gerar o próximo prompt, conforme parada obrigatória do MODO MAESTRO ("informar e-mails reais dos coordenadores").
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40
