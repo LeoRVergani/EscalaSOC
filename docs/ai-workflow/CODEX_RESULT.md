@@ -1,40 +1,58 @@
-Fase 6d.1 — Reduzir escopo do login "Conta corporativa" para identidade mínima.
+Concluído.
 
-Alterações feitas:
+Criei os modelos puros em:
 
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt`
-  - Adicionada constante `IdentityScopes = arrayOf("User.Read")` no `companion object`, ao lado de `DefaultScopes`/`AdminScopes`.
-  - Adicionada função `identitySignIn(): MicrosoftAccountInfo = signIn(IdentityScopes)`, ao lado de `signIn()`/`adminSignIn()`.
-  - `DefaultScopes`, `AdminScopes` e todas as demais funções (`signIn()`, `adminSignIn()`, `accessToken()`, `adminAccessToken()`, `getGraphAccessTokenForCurrentAccount`, `acquireTokenSilent`, `acquireTokenInteractiveForCurrentAccount`, `acquireTokenInteractive`) permanecem inalteradas.
+- [ScheduleEnums.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleEnums.kt)
+- [ScheduleModels.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleModels.kt)
 
-- `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/SettingsScreen.kt`
-  - Em `UserMicrosoftAccountCard()`, no botão "Entrar com conta corporativa": `auth.signIn()` trocado por `auth.identitySignIn()`, e `auth.accessToken()` trocado por `auth.getGraphAccessTokenForCurrentAccount(MicrosoftAuthManager.IdentityScopes)`.
-  - Chamada a `MicrosoftGraphClient().me(token)` e o restante do card (mensagens, "Sair da conta", associação automática de analista, Modo Demo) permanecem exatamente como estavam.
+Também atualizei o relatório obrigatório em [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md).
 
-- `app/build.gradle.kts`
-  - `versionCode` atualizado de `20` para `21`.
-  - `versionName` atualizado de `1.13.0` para `1.13.1`.
+Validação:
 
-## Confirmações
+- `./gradlew clean assembleDebug`: passou.
+- `git diff --check`: limpo.
+- `versionCode = 21` e `versionName = "1.13.1"` permanecem inalterados.
+- Não toquei em `TeamConfig`, `ShiftDay`, `ShiftType`, `PlantaoShift`, parser, telas, repositórios, mappers ou Gradle.
 
-- `DefaultScopes`/`AdminScopes` e todos os fluxos que os usam (ADM/OneDrive, busca de escala via `MicrosoftGraphClient`) continuam exatamente iguais — nenhum foi tocado.
-- O botão "Entrar com conta corporativa" agora usa apenas `IdentityScopes = ["User.Read"]`.
-- `versionCode = 21`, `versionName = "1.13.1"`.
+Observação de worktree: já existiam alterações em `docs/ai-workflow/NEXT_CODEX_PROMPT.md` e `referencias/claude/escala-soc/build/`; preservei sem tocar.
+o apenas como entrega obrigatória do prompt.
+- `TeamConfig` não foi duplicado nem alterado.
+- `ShiftDay`, `ShiftType`, `PlantaoShift` e demais arquivos em `domain/model/` não foram alterados.
+- O parser (`data/parser/`) não foi alterado.
+- Nenhuma tela, dashboard, repositório, mapper Firestore, regra Firestore, Dropbox, OneDrive, Hilt, Room, Retrofit ou WorkManager foi criado/alterado.
+- `versionCode` e `versionName` permanecem inalterados em `app/build.gradle.kts`: `versionCode = 21` e `versionName = "1.13.1"`.
 
-## Build
+## Validação
 
-Comando executado: `./gradlew clean assembleDebug`.
+- `git diff --check`: passou sem saída.
+- `./gradlew clean assembleDebug`: passou.
 
-Resultado: **BUILD SUCCESSFUL**. APK gerado em `app/build/outputs/apk/debug/app-debug.apk`.
+Saída final do build:
 
-Observação: o computador travou durante a execução original desta fase antes que este relatório fosse escrito; o código já estava completo e o build já havia sido gerado com sucesso (confirmado pelo timestamp do APK, posterior ao das edições de código). Este relatório foi reconstruído por Claude a partir do diff, do prompt da fase (`NEXT_CODEX_PROMPT.md`) e do APK já gerado — nenhum código foi alterado nesta reconstrução.
+```text
+> Task :app:compileDebugKotlin
+w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:83:17 'fun acquireTokenSilentAsync(p0: Array<(out) String!>, p1: String, p2: SilentAuthenticationCallback): Unit' is deprecated. Deprecated in Java.
+w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:104:17 'fun acquireToken(p0: Activity, p1: Array<(out) String!>, p2: AuthenticationCallback): Unit' is deprecated. Deprecated in Java.
+w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:139:17 'fun signIn(p0: Activity, p1: String?, p2: Array<(out) String!>, p3: AuthenticationCallback): Unit' is deprecated. Deprecated in Java.
+w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/ui/components/Common.kt:146:43 'val Icons.Filled.Help: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Help.
 
-## Teste manual sugerido
+> Task :app:processDebugJavaRes
+> Task :app:compileDebugJavaWithJavac
+> Task :app:dexBuilderDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeExtDexDebug
+> Task :app:mergeDebugJavaResource
+> Task :app:packageDebug
+> Task :app:assembleDebug
+> Task :app:createDebugApkListingFileRedirect
 
-1. Tocar em "Entrar com conta corporativa" com uma conta Microsoft real.
-2. Confirmar que a tela de consentimento da Microsoft pede só "Sign in and read user profile", sem mencionar arquivos/sites.
-3. Confirmar que o card "Administração da escala" ("Entrar como ADM") continua pedindo os escopos de arquivo normalmente (sem alteração de comportamento).
+BUILD SUCCESSFUL in 20s
+40 actionable tasks: 40 executed
+Configuration cache entry reused.
+```
 
 ## Dúvidas ou bloqueios
 
-Nenhum.
+- Nenhum bloqueio.
+- Não identifiquei incompatibilidade entre os campos solicitados e os modelos existentes.
+- Observação: `OnCallPeriod` foi criado exatamente com os campos do prompt. A spec 21 cita `sourceType` em `oncall_periods`, mas o modelo solicitado para esta fase não inclui esse campo; mantive o contrato explícito da FASE 7b.
