@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.DayShiftsReader
+import br.com.leorvergani.escalasoc.data.demo.DemoTeam
+import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.session.validCollaborators
@@ -109,15 +111,17 @@ fun RequestSwapDialog(day: ShiftDay, onDismiss: () -> Unit) {
             }
 
             val now = Instant.now()
+            val requesterEmail = UserSession.userEmail!!
+            val (teamId, teamName) = resolveDemoOrFallbackTeam(requesterEmail)
             val request = ShiftSwapRequest(
                 id = "",
                 requester = ShiftSwapParticipant(
-                    email = UserSession.userEmail!!,
+                    email = requesterEmail,
                     displayName = UserSession.userDisplayName,
                     scaleName = ScaleSession.selectedCollaborator
                 ),
                 target = ShiftSwapParticipant(
-                    email = deriveColleagueEmail(colleague, UserSession.userEmail!!),
+                    email = deriveColleagueEmail(colleague, requesterEmail),
                     displayName = null,
                     scaleName = colleague
                 ),
@@ -145,7 +149,9 @@ fun RequestSwapDialog(day: ShiftDay, onDismiss: () -> Unit) {
                 rejectReason = null,
                 notes = null,
                 sourceScalePeriod = null,
-                sourceScaleVersionOrImportDate = null
+                sourceScaleVersionOrImportDate = null,
+                teamId = teamId,
+                teamName = teamName
             )
 
             val result = withContext(Dispatchers.IO) {
@@ -312,6 +318,17 @@ private fun deriveColleagueEmail(colleague: String, requesterEmail: String): Str
     // Simplificacao desta fase: nomes da escala parecem seguir o padrao do e-mail corporativo.
     // Uma fase futura pode trocar isso por um diretorio real de usuarios.
     return "$localPart@$domain"
+}
+
+private fun resolveDemoOrFallbackTeam(email: String): Pair<String, String> {
+    val isDemoUser = DemoUser.entries.any { demoUser ->
+        demoUser.email.equals(email.trim(), ignoreCase = true)
+    }
+    return if (isDemoUser) {
+        DemoTeam.teamId to DemoTeam.teamName
+    } else {
+        "soc" to "SOC"
+    }
 }
 
 private fun String.initials(): String {

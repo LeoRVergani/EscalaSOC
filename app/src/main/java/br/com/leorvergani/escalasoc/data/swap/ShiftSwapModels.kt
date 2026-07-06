@@ -46,7 +46,9 @@ data class ShiftSwapRequest(
     val rejectReason: String?,
     val notes: String?,
     val sourceScalePeriod: String?,
-    val sourceScaleVersionOrImportDate: String?
+    val sourceScaleVersionOrImportDate: String?,
+    val teamId: String? = null,
+    val teamName: String? = null
 )
 
 fun ShiftSwapStatus.validNextStatuses(): Set<ShiftSwapStatus> = when (this) {

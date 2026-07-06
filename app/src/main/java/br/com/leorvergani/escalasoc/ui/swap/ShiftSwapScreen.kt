@@ -243,6 +243,7 @@ private fun ShiftSwapRequestCard(
         Text(otherName, color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(firstShiftText, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Text(secondShiftText, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("Time: ${request.teamName ?: "Não identificado"}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Text("Status: $statusText", color = SocTertiary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         Text("Criada em: $createdAtText", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 

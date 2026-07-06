@@ -304,6 +304,37 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 6d — Aplicar teamId/teamName nas solicitações de troca
+
+- Data/hora: 2026-07-06 00:15
+- Fase: FASE 6d — Aplicar `teamId`/`teamName` nas solicitações de troca
+- Objetivo: toda solicitação nova de troca passa a gravar o time ao qual pertence, mantendo compatibilidade com documentos antigos sem esses campos.
+- Contexto: usuário confirmou teste bem-sucedido em dois celulares reais da FASE 6c (Teste SOC A solicita, Teste SOC B recebe), com o único ponto pendente sendo o aprovador ainda não receber nada — esperado, pois a tela de Aprovações ainda não existe (fica para FASE 6f).
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh`.
+- Arquivos alterados:
+  - `data/swap/ShiftSwapModels.kt` — `ShiftSwapRequest` ganhou `teamId: String? = null` e `teamName: String? = null` (nuláveis, no fim da lista de parâmetros, sem quebrar chamadas existentes).
+  - `data/swap/ShiftSwapFirestoreMapper.kt` — `toFirestoreMap()` grava os dois campos; `toShiftSwapRequestOrNull()` lê como opcionais (sem `?: return null`), garantindo que documentos antigos sem `teamId`/`teamName` continuem sendo lidos normalmente.
+  - `ui/swap/RequestSwapDialog.kt` — nova função privada `resolveDemoOrFallbackTeam(email)`: se o e-mail do solicitante bate com algum `DemoUser`, usa `DemoTeam.teamId`/`teamName` (`soc-demo`/`SOC DEMO`); senão, usa fallback `soc`/`SOC` (login Microsoft real, sem seleção de time ainda). Aplicado ao montar o `ShiftSwapRequest` em `sendRequest()`.
+  - `ui/swap/ShiftSwapScreen.kt` — card de cada solicitação agora mostra `Time: <nome>`, com fallback `Time: Não identificado` quando `teamName` for nulo.
+  - `app/build.gradle.kts` — `versionCode` 19 → 20, `versionName` 1.12.1 → 1.13.0 (MINOR).
+- Revisão Claude:
+  - `git diff --stat`/`git diff` conferidos: só os 4 arquivos + versão, nenhum arquivo proibido tocado (`data/demo/`, `SettingsScreen.kt`, `CalendarScreen.kt`, `EscalaSocApp.kt`, `data/team/`, `data/session/` etc. intactos);
+  - `git diff --check` limpo;
+  - lógica de compatibilidade conferida linha a linha no mapper.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** (Codex e Claude, de forma independente).
+- **Teste de ponta a ponta completo no emulador, cobrindo todos os testes obrigatórios pedidos**:
+  1. Solicitações antigas (antes desta fase) conferidas primeiro: aparecem normalmente em Recebidos/Enviados com `Time: Não identificado`, sem travar a tela — compatibilidade confirmada.
+  2. Login como Teste SOC A → Escala, dia 07/07 (onde `testesoc.a` e `testesoc.b` trabalham em turnos diferentes) → Solicitar troca com `testesoc.b` → enviada com sucesso.
+  3. Em "Enviados" (ainda como A): nova solicitação mostra **"Time: SOC DEMO"**.
+  4. Sair, login como Teste SOC B → "Trocas de escala" → em **Recebidos**, a mesma solicitação aparece com **"Time: SOC DEMO"**, confirmando que o dado gravado no Firestore está correto (lido de volta com o time certo por outro "usuário").
+  - Não foi verificado diretamente no console do Firebase (não há acesso a partir daqui), mas a leitura consistente pelo app após gravação por uma sessão e leitura por outra é evidência forte de que o documento no Firestore tem `teamId = "soc-demo"` e `teamName = "SOC DEMO"` gravados corretamente.
+- Problemas encontrados: nenhum. Não foi necessário prompt de correção.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 6d - teamId/teamName nas solicitacoes`).
+- **Não foi gerado/publicado APK nesta fase** — usuário pediu para decidir isso separadamente desta vez.
+- Próxima etapa: **FASE 6e (ou 6f, dependendo de como o usuário quiser prosseguir)** — seleção de time ativo no Perfil para login real (substituindo o fallback fixo `soc`/`SOC`), ou tela de Aprovações por time, ou Administração de times. Sem paradas obrigatórias adicionais pendentes no momento.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

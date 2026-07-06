@@ -36,7 +36,9 @@ fun ShiftSwapRequest.toFirestoreMap(): Map<String, Any?> = mapOf(
     "rejectReason" to rejectReason,
     "notes" to notes,
     "sourceScalePeriod" to sourceScalePeriod,
-    "sourceScaleVersionOrImportDate" to sourceScaleVersionOrImportDate
+    "sourceScaleVersionOrImportDate" to sourceScaleVersionOrImportDate,
+    "teamId" to teamId,
+    "teamName" to teamName
 )
 
 fun DocumentSnapshot.toShiftSwapRequestOrNull(): ShiftSwapRequest? {
@@ -76,7 +78,9 @@ fun Map<String, Any?>.toShiftSwapRequestOrNull(id: String): ShiftSwapRequest? {
         rejectReason = string("rejectReason"),
         notes = string("notes"),
         sourceScalePeriod = string("sourceScalePeriod"),
-        sourceScaleVersionOrImportDate = string("sourceScaleVersionOrImportDate")
+        sourceScaleVersionOrImportDate = string("sourceScaleVersionOrImportDate"),
+        teamId = string("teamId"),
+        teamName = string("teamName")
     )
 }
 
