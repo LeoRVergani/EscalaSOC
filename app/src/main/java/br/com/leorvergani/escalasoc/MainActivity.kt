@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalContext
 import br.com.leorvergani.escalasoc.data.admin.AdminDropboxRepository
 import br.com.leorvergani.escalasoc.data.admin.AdminStateStorage
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
+import br.com.leorvergani.escalasoc.data.session.UserSession
+import br.com.leorvergani.escalasoc.data.session.UserSessionStorage
 import br.com.leorvergani.escalasoc.ui.navigation.EscalaSocApp
 import br.com.leorvergani.escalasoc.ui.theme.EscalaSocTheme
 
@@ -33,6 +35,7 @@ class MainActivity : ComponentActivity() {
             EscalaSocTheme {
                 val context = LocalContext.current
                 LaunchedEffect(Unit) {
+                    UserSession.restore(UserSessionStorage(context.applicationContext))
                     ScaleSessionCoordinator(context).loadPersistedScale()
                 }
                 EscalaSocApp()

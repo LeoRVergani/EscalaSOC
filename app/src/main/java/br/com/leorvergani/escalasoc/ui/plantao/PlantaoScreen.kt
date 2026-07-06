@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.PlantaoWorkbookParser
+import br.com.leorvergani.escalasoc.data.demo.DemoUser
+import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
+import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.storage.PlantaoLocalStorage
 import br.com.leorvergani.escalasoc.domain.model.PlantaoData
 import br.com.leorvergani.escalasoc.domain.model.PlantaoShift
@@ -101,10 +105,25 @@ fun PlantaoScreen(onBack: () -> Unit) {
     val parser = remember { PlantaoWorkbookParser() }
 
     var plantaoData by remember { mutableStateOf(storage.load()) }
+    var firebasePlantaoData by remember { mutableStateOf<PlantaoData?>(null) }
     var loading by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<PlantaoFeedback?>(null) }
     var selectedDate by remember { mutableStateOf(pickInitialDate(plantaoData)) }
     var visibleMonth by remember { mutableStateOf(YearMonth.from(selectedDate)) }
+
+    LaunchedEffect(Unit) {
+        val userEmail = UserSession.userEmail
+        val isDemoUser = DemoUser.entries.any { it.email.equals(userEmail, ignoreCase = true) }
+        if (!isDemoUser) {
+            val loaded = ActiveScheduleGateway.loadActiveOnCall(teamId = "soc")
+            firebasePlantaoData = loaded
+            loaded?.let { data ->
+                val initial = pickInitialDate(data)
+                selectedDate = initial
+                visibleMonth = YearMonth.from(initial)
+            }
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -146,10 +165,11 @@ fun PlantaoScreen(onBack: () -> Unit) {
         }
     }
 
-    val activeShifts = getActiveShifts(plantaoData)
-    val nextShift = getNextShift(plantaoData)
-    val heroTitle = plantaoHeroTitle(plantaoData, activeShifts, nextShift)
-    val selectedDayShifts = plantaoData?.shifts.orEmpty().filter { overlapsDay(it, selectedDate) }
+    val effectivePlantaoData = firebasePlantaoData ?: plantaoData
+    val activeShifts = getActiveShifts(effectivePlantaoData)
+    val nextShift = getNextShift(effectivePlantaoData)
+    val heroTitle = plantaoHeroTitle(effectivePlantaoData, activeShifts, nextShift)
+    val selectedDayShifts = effectivePlantaoData?.shifts.orEmpty().filter { overlapsDay(it, selectedDate) }
 
     ScreenContainer {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -162,17 +182,17 @@ fun PlantaoScreen(onBack: () -> Unit) {
 
         PlantaoHeroCard(
             title = heroTitle,
-            data = plantaoData,
+            data = effectivePlantaoData,
             heroShifts = if (activeShifts.isNotEmpty()) activeShifts else listOfNotNull(nextShift),
             active = activeShifts.isNotEmpty(),
             loading = loading,
-            showImportButton = plantaoData == null,
+            showImportButton = effectivePlantaoData == null,
             onImportClick = { filePickerLauncher.launch(plantaoMimeTypes) }
         )
 
         feedback?.let { PlantaoFeedbackBanner(it) }
 
-        val data = plantaoData
+        val data = effectivePlantaoData
         if (data == null) {
             PlantaoEmptyStateCard(loading = loading, onImportClick = { filePickerLauncher.launch(plantaoMimeTypes) })
         } else {

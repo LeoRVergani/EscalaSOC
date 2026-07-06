@@ -1,10 +1,10 @@
 # Próximo prompt para o Codex
 
-- Fase: FASE 7e-1 — Tela ADM "Importação Firebase" (preview/rascunho, sem publicar)
+- Fase: FASE 7f — App lendo escala/plantão ativos do Firebase, com fallback local seguro
 - Gerado em: 2026-07-06
 - Gerado por: Claude (arquiteto/revisor do MODO MAESTRO AUTOMÁTICO)
 - Branch esperada: `feature/troca-escala-microsoft-firebase`
-- Motivação: as fases 7d-1 (converter planilha em preview em memória) e 7d-2 (gravar preview no Firestore como rascunho) já existem e foram validadas com escrita real no Firestore. Esta fase cria a primeira superfície de UI para acionar esse fluxo manualmente — visível só para ADM, sem publicar nada, sem o app comum ler Firebase ainda.
+- Motivação: as fases 7b–7e-1 já criaram modelos, repositórios, importador e uma tela ADM que grava preview no Firestore como rascunho (`active = false`). Esta fase faz o app **ler** um período `active = true`, quando existir, na aba Escala e na área de Plantão — sempre com fallback seguro para o comportamento local/atual quando não houver período ativo válido.
 
 Depois de executar, escreva o resultado em `docs/ai-workflow/CODEX_RESULT.md`.
 
@@ -15,103 +15,150 @@ Você está no projeto Android Kotlin Escala SOC.
 
 Antes de alterar qualquer arquivo, leia por completo:
 - `docs/spec/01-REGRAS-DO-PROJETO.md`
+- `docs/spec/PROMPT_BASE_CODEX.md`
 - `docs/spec/20-ESCALA-FIREBASE-MIGRACAO.md`
 - `docs/spec/21-ESCALA-JORNADAS-PLANTOES-DASHBOARD.md`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportPreview.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportConverter.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/OnCallImportConverter.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportPreviewWriter.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ImportJobRepository.kt` e `FirestoreImportJobRepository.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleModels.kt` e `ScheduleEnums.kt` (não alterar, só ler `ImportJob`/`ImportJobStatus`)
-- `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/SettingsScreen.kt` **inteiro** — em especial a composable privada `AdminScaleCard()` (o cartão ADM existente, onde a entrada da nova tela deve ser adicionada) e como `ShiftSwapEntryCard(onOpenSwap = onOpenSwap)` recebe um callback de navegação
-- `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/ImportScaleScreen.kt` **inteiro** — é o template a copiar para o picker de arquivo, `FileImportRepository`/`ImportResult` e o enum `LocalImportState { Idle, Loading, Success, Error }`
-- `app/src/main/java/br/com/leorvergani/escalasoc/ui/navigation/EscalaSocApp.kt` **inteiro** — não há `NavController`; navegação é `var xOpen by remember { mutableStateOf(false) }` + `else if (xOpen) { XScreen(onBack = { xOpen = false }) }`, igual ao já feito para `PlantaoScreen`/`ShiftSwapScreen`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/admin/AdminConfig.kt` e `AdminStateStorage.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/ui/calendar/CalendarScreen.kt` **inteiro**
+- `app/src/main/java/br/com/leorvergani/escalasoc/ui/plantao/PlantaoScreen.kt` **inteiro**
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/session/ScaleSession.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/session/UserSession.kt` e `UserSessionStorage.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/storage/PlantaoLocalStorage.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/domain/model/ShiftDay.kt`, `ShiftType.kt`, `PlantaoShift.kt` (não alterar nenhum dos três, só ler)
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/parser/ScaleParseResult.kt` (não alterar)
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleModels.kt`, `ScheduleEnums.kt`, `ScheduleRepository.kt`, `FirestoreScheduleRepository.kt`, `OnCallRepository.kt`, `FirestoreOnCallRepository.kt` (não alterar nenhum, só consumir)
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/demo/DemoAccounts.kt` (ou onde estiver `DemoUser`/`DemoTeam`) — para saber como identificar um usuário demo
+- `app/src/main/java/br/com/leorvergani/escalasoc/MainActivity.kt` — onde hoje roda `ScaleSessionCoordinator(context).loadPersistedScale()` num `LaunchedEffect(Unit)`
 
-## Contexto importante (não redescobrir, usar como está)
+## Contexto importante (decisões já tomadas, não redescobrir)
 
-- **Não existe `NavController`** neste app. Todas as telas fora da bottom navigation abrem via uma flag booleana em `EscalaSocApp()` mais um callback passado para dentro de `SettingsScreen`, exatamente como `onOpenSwap`/`onOpenPlantao` já fazem.
-- **Gate de ADM já existe** em `AdminScaleCard()` dentro de `SettingsScreen.kt`: usa `AdminStateStorage(context)` para ler/observar `state.adminEmail`; `authorized = adminEmail.isNotBlank()`. O login ADM (`MicrosoftAuthManager(activity).adminSignIn()`) já valida contra `AdminConfig.ALLOWED_ADMIN_EMAILS` antes de gravar `adminEmail`. **Não recriar esse login** — a nova tela só precisa aparecer dentro do bloco já `authorized` desse cartão.
-- **Picker de arquivo**: `ImportScaleScreen.kt` já tem o padrão pronto — `rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())`, `context.contentResolver.takePersistableUriPermission(...)`, e depois `FileImportRepository(context.applicationContext).importLocalFile(uri)` retornando `ImportResult.Success(file: ImportedFile)` (com `file.cachePath`, `file.fileName`, `file.extension`) ou `ImportResult.Failure`. Copiar esse padrão, não reinventar.
-- **Time**: usar constantes fixas `teamId = "soc"`, `teamName = "SOC"` nesta fase — não existe seletor de time ainda, mesma convenção já usada em outros lugares do app (ex. fallback do `RequestSwapDialog`).
+- **Não existe hoje nenhuma coleção/documento "ativo" separado do que a FASE 7d-2 já grava** — `SchedulePeriod`/`OnCallPeriod` já têm o campo `active: Boolean`. "Período ativo" = documento com `active == true`. `ScheduleRepository.getActiveSchedulePeriod(teamId)` e `OnCallRepository.getActiveOnCallPeriod(teamId)` já filtram por isso — **não criar lógica nova de "o que é ativo"**, só consumir esses métodos.
+- **`CalendarScreen` não tem ViewModel** — é uma Composable pura que lê `ScaleSession.lastParseResult` (`ScaleParseResult?`) direto. Se `null`/`days` vazio, mostra `DemoCalendarContent()` (mock visual fixo); senão mostra `RealCalendarContent(parseResult)`. **A forma mais segura e cirúrgica de integrar o Firebase é NÃO mexer em `ScaleSession` (o singleton global usado por outras telas), e sim manter um estado local extra dentro do próprio `CalendarScreen`** que, se preenchido, tem prioridade sobre `ScaleSession.lastParseResult` só para efeito de renderização desta tela.
+- **`PlantaoScreen` também não tem ViewModel** — lê `PlantaoLocalStorage(context).load()` uma vez na composição. Mesma estratégia: estado local extra dentro do `PlantaoScreen`, sem mexer em `PlantaoLocalStorage`.
+- **Identidade do usuário nas planilhas é por nome (`scaleName`), não por e-mail** — a FASE 7d-1 gravou `memberEmail = null` em todos os `ScheduleAssignment`, porque a planilha não tem e-mail. A convenção já usada em outras partes do projeto (`ScaleWorkbookParser.DefaultCollaborator = "lvergani"`) é que o "nome de escala" de alguém é a parte local do e-mail corporativo (antes do `@`). Use essa mesma convenção aqui: `val expectedScaleName = UserSession.userEmail?.substringBefore("@")`. Se não bater com nenhum `scaleName` nos assignments E `ScaleSession.selectedCollaborator` também não bater, trate como "não deu para identificar o usuário" e caia no fallback local (não é erro, é comportamento esperado).
+- **Modo Demo nunca deve tentar ler o Firebase nesta fase** — para evitar qualquer corrida entre o login demo (que já popula `ScaleSession`/`PlantaoLocalStorage` com dados falsos síncronos) e uma leitura Firebase real. Antes de tentar qualquer chamada Firebase, verifique se o e-mail logado é um dos `DemoUser.entries` — se for, **pule completamente a leitura Firebase** (nem tenta), mantendo o comportamento demo exatamente como já é hoje.
+- **Plantão não é "meu turno", é o quadro inteiro do time** — ao contrário da escala (pessoal), a tela de Plantão mostra todos os plantonistas. Não filtrar `OnCallAssignment` por usuário — converter todos os assignments do período ativo em `PlantaoShift`.
+- **`teamId` continua hardcoded `"soc"`** para usuário real (mesmo padrão já usado em `RequestSwapDialog.resolveDemoOrFallbackTeam` e em `FirebaseImportScreen`) — não inventar resolução de time nova nesta fase.
+- **`UserSession.userEmail` pode estar `null` no momento em que `CalendarScreen`/`PlantaoScreen` compõem pela primeira vez**, porque `UserSession.restore(...)` hoje só é chamado dentro de `SettingsScreen`. Adicione uma chamada a `UserSession.restore(UserSessionStorage(context.applicationContext))` no `LaunchedEffect(Unit)` que já existe em `MainActivity.kt` (o mesmo que chama `ScaleSessionCoordinator(context).loadPersistedScale()`), **antes** dessa linha ou logo depois — é uma chamada idempotente e barata (leitura de SharedPreferences), só garante que o e-mail já esteja disponível quando as telas compuserem.
 
-## Objetivo
+## Escopo desta fase
 
-Criar uma tela nova, `FirebaseImportScreen`, acessível só por ADM, que:
-1. permite escolher um arquivo XLS de escala, gerar `ScheduleImportPreview` (via `ScheduleImportConverter`) e gravá-lo no Firestore como rascunho (via `ScheduleImportPreviewWriter.saveSchedulePreview`);
-2. permite escolher um arquivo XLS de plantão, gerar `OnCallImportPreview` (via `OnCallImportConverter`) e gravá-lo como rascunho (via `saveOnCallPreview`);
-3. mostra o resultado de cada gravação: nome/período do `SchedulePeriod`/`OnCallPeriod`, quantidade de membros (só na escala), quantidade de assignments, warnings, errors, `status` do `ImportJob` retornado, e uma confirmação textual explícita de que o período ficou `active = false` (rascunho, não publicado);
-4. lista os últimos `import_jobs` do time `"soc"` (via `FirestoreImportJobRepository().listImportJobs("soc")`), com `importType`, `status`, `createdAssignmentsCount` e `startedAt`, carregada ao abrir a tela e recarregada depois de cada gravação bem-sucedida.
+### 1. Novo arquivo: `data/schedule/ActiveScheduleGateway.kt`
 
-## Arquivo novo: `ui/settings/FirebaseImportScreen.kt`
+Objeto/classe isolada, sem estado, sem duplicar os repositórios existentes:
 
 ```kotlin
-@Composable
-fun FirebaseImportScreen(onBack: () -> Unit) {
-    // ScreenContainer/PremiumHeader com botão de voltar, mesmo padrão de PlantaoScreen/ShiftSwapScreen
+package br.com.leorvergani.escalasoc.data.schedule
+
+// imports conforme necessário
+
+object ActiveScheduleGateway {
+
+    suspend fun loadActiveSchedule(
+        teamId: String,
+        expectedScaleName: String?,
+        fallbackCollaborator: String?,
+        scheduleRepository: ScheduleRepository = FirestoreScheduleRepository()
+    ): br.com.leorvergani.escalasoc.data.parser.ScaleParseResult? {
+        // ver regras abaixo
+    }
+
+    suspend fun loadActiveOnCall(
+        teamId: String,
+        onCallRepository: OnCallRepository = FirestoreOnCallRepository()
+    ): br.com.leorvergani.escalasoc.domain.model.PlantaoData? {
+        // ver regras abaixo
+    }
 }
 ```
 
-Estrutura sugerida dentro da tela:
+**`loadActiveSchedule`**, dentro de `runCatching { withContext(Dispatchers.IO) { ... } }.getOrNull()` (qualquer exceção → `null`, nunca propagar):
 
-- cabeçalho com título "Importação Firebase" e ação de voltar (`onBack`);
-- aviso textual fixo no topo: algo como "Ferramenta de teste ADM. Grava a escala/plantão como rascunho no Firestore (active = false). Não publica nem substitui a escala em uso." — deixar essa mensagem visível sempre, não é só um detalhe de log;
-- seção "Escala": botão "Selecionar planilha de escala (.xls)" (mesmo `scaleMimeTypes`/`OpenDocument` de `ImportScaleScreen.kt` — pode duplicar o array de mime types localmente neste arquivo, não precisa exportar o de `ImportScaleScreen.kt`), estado local (`enum class FirebaseImportState { Idle, Loading, Success, Error }`, declarado neste arquivo, não reaproveitar o `LocalImportState` privado de `ImportScaleScreen.kt`), e depois de processar mostra:
-  - nome do arquivo, período (`startDate`–`endDate`), `members.size`, `assignments.size`, `warnings` (cada um numa linha), `errors` (cada um numa linha, destacado com `AlertCritical`), `job.status`, e a linha fixa "Período gravado como rascunho (active = false)" quando o resultado for sucesso;
-  - em caso de `Result.failure` do writer (ex.: guarda de período ativo), mostrar a mensagem de erro em destaque, sem derrubar a tela;
-- seção "Plantão": mesmo padrão, para `.xls` de plantão, mostrando período, `assignments.size` (plantão não tem "membros" como conceito próprio nesta fase), warnings/errors, status do job, confirmação de rascunho;
-- seção "Últimas importações do time SOC": lista simples (`Column` com `Text` por item, sem necessidade de `LazyColumn` se a lista for curta) mostrando os `import_jobs` retornados por `listImportJobs("soc")`, mais recentes primeiro (o repositório já ordena por `startedAt` desc); mostrar algo como `"${job.importType} · ${job.status} · ${job.createdAssignmentsCount} assignments · ${job.startedAt}"`. Se a lista vier vazia ou a chamada falhar, mostrar uma mensagem simples, sem travar a tela.
+1. `val period = scheduleRepository.getActiveSchedulePeriod(teamId).getOrNull() ?: return@withContext null`. Se `!period.active`, retornar `null` (defensivo, mesmo já sendo filtrado pelo repositório).
+2. `val assignments = scheduleRepository.listScheduleAssignments(teamId, period.periodId).getOrNull().orEmpty()`. Se vazio, retornar `null` (nada útil para mostrar).
+3. Determinar o nome a filtrar: `val targetName = expectedScaleName?.takeIf { name -> assignments.any { it.scaleName.equals(name, ignoreCase = true) } } ?: fallbackCollaborator?.takeIf { name -> assignments.any { it.scaleName.equals(name, ignoreCase = true) } }`. Se `targetName == null`, retornar `null` (não foi possível identificar o usuário nos dados do Firebase — cai no fallback local, não é erro).
+4. Filtrar assignments do `targetName` (case-insensitive), converter cada um para `ShiftDay` (função auxiliar privada `ScheduleAssignment.toShiftDay(otherAssignmentsSameDate: List<ScheduleAssignment>)`):
+   - `date = date`; `dayOfWeek = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.forLanguageTag("pt-BR"))`;
+   - resolver `ShiftType`: se `assignmentType == AssignmentType.WORK_SHIFT` e `shiftId` não nulo, `ShiftType.entries.firstOrNull { it.code == shiftId } ?: ShiftType.INDEFINIDO`; caso contrário mapear `assignmentType` para `ShiftType` assim: `OFF → FOLGA`, `VACATION → FERIAS`, `ABSENCE → AFASTAMENTO`, `HOLIDAY → FOLGA`, `NOTE_ONLY → INDEFINIDO`, `BUSINESS_DAY`/`ON_CALL` (não devem ocorrer nesta fase de escala 6x1, mas se ocorrerem) `→ INDEFINIDO`;
+   - `label = type.label` (mais simples e seguro que tentar reconstruir o texto original);
+   - `startTime`/`endTime`: `assignment.startDateTime?.toLocalTime()?.toString()` / `assignment.endDateTime?.toLocalTime()?.toString()` (podem ser `null`, ex. `HORA_EXTRA`);
+   - `crossesMidnight = assignment.startDateTime != null && assignment.endDateTime != null && assignment.endDateTime.toLocalDate() != assignment.startDateTime.toLocalDate()`;
+   - `sourceStatus = assignment.reason`; `notes = assignment.note`;
+   - `teamMembers`: nomes de outros assignments do mesmo `date` com `assignmentType == WORK_SHIFT` e mesmo `shiftId`, excluindo o próprio `targetName` (case-insensitive), sem duplicar;
+   - `isRealData = true`.
+5. Montar e retornar:
+   ```kotlin
+   ScaleParseResult(
+       fileName = "firebase:$teamId:${period.periodId}",
+       periodStart = period.startDate,
+       periodEnd = period.endDate,
+       sheetNames = emptyList(),
+       collaborators = assignments.map { it.scaleName }.distinct(),
+       selectedCollaborator = targetName,
+       days = mappedDays.sortedBy { it.date },
+       warnings = emptyList(),
+       errors = emptyList(),
+       hasEscalaSheet = true,
+       hasEscalistasSheet = true
+   )
+   ```
 
-Fluxo de gravação (dentro de `rememberCoroutineScope().launch { withContext(Dispatchers.IO) { ... } }`, igual ao resto do app):
+**`loadActiveOnCall`**, mesma estrutura defensiva:
 
-1. usuário seleciona arquivo → `state = Loading`;
-2. `FileImportRepository(context.applicationContext).importLocalFile(uri)` → em caso de `ImportResult.Failure`, `state = Error` com a mensagem;
-3. em caso de sucesso, montar `File(result.file.cachePath)` e chamar `ScheduleImportConverter().convert(file, result.file.fileName, result.file.extension, teamId = "soc", teamName = "SOC")` (ou `OnCallImportConverter().convert(...)` na seção de plantão);
-4. chamar `ScheduleImportPreviewWriter().saveSchedulePreview(preview, importedBy = adminEmail)` (ou `saveOnCallPreview`), onde `adminEmail` vem de `AdminStateStorage(context).adminEmail` (ler o mesmo jeito que `AdminScaleCard` já lê);
-5. guardar o preview + o `Result<ImportJob>` em estado local para renderizar o resumo (`state = Success` ou `Error` dependendo do resultado do `Result`, não do processo de conversão em si);
-6. recarregar a lista de `import_jobs`.
+1. `val period = onCallRepository.getActiveOnCallPeriod(teamId).getOrNull() ?: return@withContext null`; se `!period.active`, `null`.
+2. `val assignments = onCallRepository.listOnCallAssignments(teamId, period.periodId).getOrNull().orEmpty()`; se vazio, `null`.
+3. Converter cada `OnCallAssignment` em `PlantaoShift(id = onCallId, plantonista = scaleName, startDateTime = startDateTime, endDateTime = endDateTime, durationHours = Duration.between(startDateTime, endDateTime).toMinutes() / 60.0, source = label)`.
+4. Retornar `PlantaoData(shifts = convertidos.sortedBy { it.startDateTime }, startDateTime = convertidos.minOf { it.startDateTime }, endDateTime = convertidos.maxOf { it.endDateTime }, importDateTime = java.time.LocalDateTime.now(), source = "Firebase (${period.name})", warnings = emptyList())`.
 
-## Entrada na tela: dentro de `AdminScaleCard()` em `SettingsScreen.kt`
+### 2. `ui/calendar/CalendarScreen.kt` — mudança mínima
 
-- adicionar um novo parâmetro `onOpenFirebaseImport: () -> Unit` em `AdminScaleCard(...)` (hoje provavelmente sem parâmetros ou só com os que já existem — ler a assinatura atual antes de mudar);
-- dentro do bloco já `authorized` desse cartão (onde hoje aparecem as ações de OneDrive ADM), adicionar mais um `TextButton("Importação Firebase") { onOpenFirebaseImport() }` — não duplicar o gate de autorização, só adicionar mais uma ação dentro do que já existe;
-- propagar isso para `SettingsScreen(onOpenPlantao, onOpenSwap, onOpenFirebaseImport)` (novo parâmetro), repassando para a chamada de `AdminScaleCard(...)` dentro de `SettingsScreen`;
-- em `EscalaSocApp.kt`: adicionar `var firebaseImportOpen by remember { mutableStateOf(false) }`, um novo ramo `else if (firebaseImportOpen) { FirebaseImportScreen(onBack = { firebaseImportOpen = false }) }` (seguindo exatamente o padrão de `plantaoOpen`/`swapOpen`), e no `when (selectedTab)` passar `onOpenFirebaseImport = { firebaseImportOpen = true }` para a chamada de `SettingsScreen(...)`.
+- adicionar `var firebaseParseResult by remember { mutableStateOf<br.com.leorvergani.escalasoc.data.parser.ScaleParseResult?>(null) }`;
+- adicionar `LaunchedEffect(Unit)` que: lê `UserSession.userEmail`; se for e-mail de `DemoUser`, não faz nada; senão chama `ActiveScheduleGateway.loadActiveSchedule(teamId = "soc", expectedScaleName = UserSession.userEmail?.substringBefore("@"), fallbackCollaborator = ScaleSession.selectedCollaborator)` e atribui o resultado a `firebaseParseResult` (pode ser `null`, tudo bem);
+- trocar a leitura `val parseResult = ScaleSession.lastParseResult` por `val parseResult = firebaseParseResult ?: ScaleSession.lastParseResult` — **o resto da tela (`RealCalendarContent`, `DemoCalendarContent`, `TeamOnDutyCard`, etc.) não muda**, porque continua recebendo o mesmo tipo `ScaleParseResult?` de sempre;
+- **não remover, não modificar `TeamOnDutyCard`** — ela continua lendo do arquivo persistido local via `DayShiftsReader`; se não houver arquivo local (usuário só tem dados via Firebase), ela já deve lidar com a ausência do arquivo do jeito que já lida hoje (path de arquivo ausente/erro) — não é escopo desta fase consertar isso, só não pode crashar (confirme lendo o código atual; se já for seguro, ótimo, não mexa).
+
+### 3. `ui/plantao/PlantaoScreen.kt` — mudança mínima
+
+- adicionar `var firebasePlantaoData by remember { mutableStateOf<br.com.leorvergani.escalasoc.domain.model.PlantaoData?>(null) }`;
+- `LaunchedEffect(Unit)`: mesma checagem de usuário demo (pular se demo); senão chamar `ActiveScheduleGateway.loadActiveOnCall(teamId = "soc")` e atribuir a `firebasePlantaoData`;
+- onde a tela hoje usa `plantaoData` (vindo de `storage.load()`) para decidir entre `PlantaoEmptyStateCard` e o conteúdo real, trocar para `val effectivePlantaoData = firebasePlantaoData ?: plantaoData` e usar essa variável daí em diante — **não alterar `PlantaoLocalStorage`, não persistir o resultado do Firebase em disco**, é só uma prioridade de exibição em memória.
+
+### 4. `MainActivity.kt` — uma linha
+
+No `LaunchedEffect(Unit)` que já existe (onde roda `ScaleSessionCoordinator(context).loadPersistedScale()`), adicionar `UserSession.restore(UserSessionStorage(context.applicationContext))` (import necessário). Não criar um novo `LaunchedEffect`, só adicionar a chamada dentro do que já existe.
 
 ## Regras obrigatórias
 
-- não publicar período automaticamente — o preview grava exatamente como a FASE 7d-2 já faz (`active = false`, `publishedAt = null`); a tela **não deve conter nenhum botão de "publicar" ou "ativar"**, só importar/gravar como rascunho;
-- não fazer `CalendarScreen` nem `PlantaoScreen` lerem Firebase — não tocar nesses dois arquivos;
-- não alterar o parser (`data/parser/`);
-- não alterar Dropbox, OneDrive ou atualização do app;
-- não alterar `ScheduleImportConverter.kt`, `OnCallImportConverter.kt`, `ScheduleImportPreviewWriter.kt`, nem qualquer repositório/mapper de `data/schedule/` — só consumir;
-- não criar dashboard web, Cloud Functions ou `firestore.rules`;
-- não usar Hilt, Room, Retrofit ou WorkManager; não criar ViewModel — `remember`/`mutableStateOf`/`rememberCoroutineScope` bastam, mesmo padrão do resto do app;
-- não mexer nos arquivos `.xls` de fixture, não commitá-los;
-- a tela não pode aparecer para usuário comum nem na bottom navigation — só dentro do cartão ADM já autorizado.
+- não alterar `ScaleWorkbookParser.kt`, `PlantaoWorkbookParser.kt`, nem qualquer parser;
+- não alterar Dropbox, OneDrive ou o fluxo de atualização do app;
+- não alterar `ScaleSession.kt`, `PlantaoLocalStorage.kt`, `ScaleSessionCoordinator.kt` (a integração fica isolada nas telas + no novo gateway, não nesses arquivos centrais);
+- não alterar `data/schedule/ScheduleModels.kt`, `ScheduleEnums.kt`, nem qualquer repositório/mapper/importador das fases 7b–7e — só consumir;
+- não alterar `FirebaseImportScreen.kt` a não ser que seja estritamente necessário (não deveria ser);
+- não mexer em bottom navigation, não mover telas, não criar navegação nova;
+- não publicar/ativar nada automaticamente — esta fase só **lê** `active = true`, nunca escreve;
+- não deixar a tela em loading infinito nem em branco: o conteúdo local/demo deve aparecer imediatamente (como já acontece hoje), e só é substituído pelo conteúdo Firebase se e quando a busca resolver com dados válidos; qualquer falha de rede/permissão/parsing deve resultar em `null` (silencioso, com só um `Log.w`/`Log.e` de aviso), nunca crash, nunca troca para um estado vazio;
+- não usar Hilt, Room, Retrofit ou WorkManager;
+- não commitar arquivos `.xls`.
 
 ## Versionamento
 
-Esta fase adiciona uma tela nova (funcionalidade nova, ADM-only, sem quebrar fluxo existente) — conforme `docs/spec/09-RELEASE-E-VERSIONAMENTO.md`, é MINOR:
-- em `app/build.gradle.kts`: `versionCode` de `21` para `22`; `versionName` de `"1.13.1"` para `"1.14.0"`;
+- em `app/build.gradle.kts`: `versionCode` de `22` para `23`; `versionName` de `"1.14.0"` para `"1.15.0"`;
 - rodar `./gradlew clean assembleDebug`;
-- **não** copiar APK para a pasta do Dropbox, **não** atualizar `version.json` — isso só acontece se o usuário pedir explicitamente depois.
+- **não** copiar APK nem atualizar `version.json` — isso é feito por Claude depois da validação manual no emulador (inclusive testando o caminho "com período ativo", que exige ativar e depois desativar um período de teste no Firestore — não é algo para o Codex fazer nesta execução).
 
 ## Validação obrigatória
 
 - rodar `./gradlew clean assembleDebug` — precisa passar;
 - `git diff --check` limpo;
-- `git status` não deve mostrar nenhum arquivo `.xls`;
-- este teste de UI (seleção de arquivo real, toques na tela) **não deve ser executado por você nesta fase** — não há garantia de emulador disponível; a validação manual no emulador (import real dos dois fixtures, conferir contagens na tela e no Firestore) será feita por Claude depois desta entrega.
+- `git status` sem nenhum `.xls`;
+- não é necessário (nem esperado) que você rode o app num emulador nesta execução — a validação manual completa (fallback local hoje, leitura Firebase com período ativo simulado, reversão) será feita por Claude depois desta entrega.
 
 ## Entrega final obrigatória (escreva isso em `docs/ai-workflow/CODEX_RESULT.md`)
 
-- listar todos os arquivos criados/alterados (esperado: `FirebaseImportScreen.kt` novo; `SettingsScreen.kt` e `EscalaSocApp.kt` alterados);
-- confirmar que nenhum arquivo de `data/schedule/` foi alterado, só consumido;
-- confirmar que a tela não publica nem ativa nenhum período;
-- confirmar que `CalendarScreen`/`PlantaoScreen`/parser/Dropbox/OneDrive/update não foram tocados;
-- confirmar `versionCode = 22` / `versionName = "1.14.0"`;
+- listar todos os arquivos criados/alterados;
+- confirmar que nenhum parser, Dropbox, OneDrive, update, `ScheduleModels`/`ScheduleEnums`/repositórios/mapper das fases 7b-7e-1 foi alterado;
+- explicar a decisão de identidade (e-mail → nome de escala pela parte local do e-mail, com fallback para `ScaleSession.selectedCollaborator`) e onde ela está implementada;
+- explicar como o modo Demo é protegido de qualquer leitura Firebase;
+- confirmar `versionCode = 23` / `versionName = "1.15.0"`;
 - colar a saída final do `./gradlew clean assembleDebug`;
-- explicar como acessar a tela (caminho de navegação a partir de Perfil/Configurações);
-- informar qualquer dúvida/bloqueio.
+- informar qualquer dúvida/bloqueio, inclusive qualquer limitação conhecida (ex.: mapeamento de `AssignmentType` para `ShiftType` é aproximado para status que não são turno de trabalho).
 ```

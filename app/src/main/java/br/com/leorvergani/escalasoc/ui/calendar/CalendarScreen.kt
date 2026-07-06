@@ -48,8 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.DayShiftsReader
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
-import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
+import br.com.leorvergani.escalasoc.data.demo.DemoUser
+import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.session.UserSession
+import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
@@ -79,7 +82,21 @@ private val weekHeaders = listOf("DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB
 
 @Composable
 fun CalendarScreen(onOpenPlantao: () -> Unit = {}) {
-    val parseResult = ScaleSession.lastParseResult
+    var firebaseParseResult by remember { mutableStateOf<ScaleParseResult?>(null) }
+
+    LaunchedEffect(Unit) {
+        val userEmail = UserSession.userEmail
+        val isDemoUser = DemoUser.entries.any { it.email.equals(userEmail, ignoreCase = true) }
+        if (!isDemoUser) {
+            firebaseParseResult = ActiveScheduleGateway.loadActiveSchedule(
+                teamId = "soc",
+                expectedScaleName = userEmail?.substringBefore("@"),
+                fallbackCollaborator = ScaleSession.selectedCollaborator
+            )
+        }
+    }
+
+    val parseResult = firebaseParseResult ?: ScaleSession.lastParseResult
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
         PremiumHeader(onOpenPlantao = onOpenPlantao)
