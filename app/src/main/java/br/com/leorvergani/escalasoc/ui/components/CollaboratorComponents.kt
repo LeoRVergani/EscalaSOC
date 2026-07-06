@@ -65,12 +65,14 @@ fun SelectedCollaboratorBadge(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Icon(
-            Icons.Default.KeyboardArrowDown,
-            contentDescription = null,
-            tint = SocOnSurfaceVariant,
-            modifier = Modifier.size(16.dp)
-        )
+        if (onClick != null) {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = SocOnSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 

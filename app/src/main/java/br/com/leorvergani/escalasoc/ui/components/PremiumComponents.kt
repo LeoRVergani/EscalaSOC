@@ -27,11 +27,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,8 +41,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
-import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
-import br.com.leorvergani.escalasoc.data.session.validCollaborators
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
@@ -87,12 +80,6 @@ fun PremiumHeader(
     onNotificationClick: () -> Unit = {},
     onOpenPlantao: (() -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val coordinator = remember(context) { ScaleSessionCoordinator(context) }
-    val result = ScaleSession.lastParseResult
-    val collaborators = result?.validCollaborators().orEmpty()
-    var showPicker by remember { mutableStateOf(false) }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -118,21 +105,9 @@ fun PremiumHeader(
             }
             SelectedCollaboratorBadge(
                 collaborator = ScaleSession.selectedCollaborator,
-                onClick = if (collaborators.isNotEmpty()) ({ showPicker = true }) else null
+                onClick = null
             )
         }
-    }
-
-    if (showPicker) {
-        CollaboratorPickerDialog(
-            collaborators = collaborators,
-            selectedCollaborator = ScaleSession.selectedCollaborator,
-            onSelect = { collaborator ->
-                coordinator.selectCollaborator(collaborator)
-                showPicker = false
-            },
-            onDismiss = { showPicker = false }
-        )
     }
 }
 

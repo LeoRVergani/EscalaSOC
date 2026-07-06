@@ -81,7 +81,6 @@ import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import br.com.leorvergani.escalasoc.domain.usecase.GenerateScaleAlertsUseCase
 import br.com.leorvergani.escalasoc.ui.components.CollaboratorChip
-import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
 import br.com.leorvergani.escalasoc.ui.components.CollaboratorAvatar
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
@@ -138,7 +137,7 @@ fun SettingsScreen(
         if (result == null) {
             SocCard(containerColor = SocSurfaceElevated) {
                 Text("Nenhuma escala processada", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-                Text("Importe uma planilha para escolher o analista.", color = SocOnSurfaceVariant)
+                Text("Importe uma planilha para carregar sua escala.", color = SocOnSurfaceVariant)
             }
         } else {
             val worked = result.days.count { it.type.isWorkShift }
@@ -163,11 +162,7 @@ fun SettingsScreen(
                 Text("Arquivo: ${result.fileName}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
-            CollaboratorSelectorCard(
-                collaborators = result.validCollaborators(),
-                selectedCollaborator = result.selectedCollaborator,
-                onSelect = { collaborator -> coordinator.selectCollaborator(collaborator) }
-            )
+            IdentifiedCollaboratorCard()
 
             SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
                 Text("Resumo do perfil", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
@@ -226,6 +221,31 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun IdentifiedCollaboratorCard() {
+    val collaborator = ScaleSession.selectedCollaborator?.takeIf { it.isNotBlank() }
+
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f), containerColor = SocSurfaceElevated.copy(alpha = 0.88f)) {
+        Text("Identidade da escala", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        if (collaborator == null) {
+            Text(
+                "Não encontramos sua escala para esta conta. Verifique se seu usuário está cadastrado no time SOC.",
+                color = AlertCritical,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        } else {
+            Text(
+                "Colaborador identificado: $collaborator",
+                color = SocOnSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -387,7 +407,7 @@ private fun UserMicrosoftAccountCard() {
                             message = if (associated != null) {
                                 "${loginResult.message} Analista associado: $associated."
                             } else {
-                                "${loginResult.message} Selecione o analista manualmente se necessário."
+                                "${loginResult.message} Verifique se seu usuário está cadastrado no time SOC."
                             }
                         } else {
                             message = loginResult.message

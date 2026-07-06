@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
@@ -107,14 +108,22 @@ fun PlantaoScreen(onBack: () -> Unit) {
     var plantaoData by remember { mutableStateOf(storage.load()) }
     var firebasePlantaoData by remember { mutableStateOf<PlantaoData?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var refreshMessage by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<PlantaoFeedback?>(null) }
     var selectedDate by remember { mutableStateOf(pickInitialDate(plantaoData)) }
     var visibleMonth by remember { mutableStateOf(YearMonth.from(selectedDate)) }
 
-    LaunchedEffect(Unit) {
+    suspend fun refreshFromFirebase(showMessage: Boolean) {
         val userEmail = UserSession.userEmail
         val isDemoUser = DemoUser.entries.any { it.email.equals(userEmail, ignoreCase = true) }
-        if (!isDemoUser) {
+        if (isDemoUser) {
+            if (showMessage) refreshMessage = "Modo Demo não usa o Firebase."
+            return
+        }
+
+        isRefreshing = true
+        try {
             val loaded = ActiveScheduleGateway.loadActiveOnCall(teamId = "soc")
             firebasePlantaoData = loaded
             loaded?.let { data ->
@@ -122,8 +131,19 @@ fun PlantaoScreen(onBack: () -> Unit) {
                 selectedDate = initial
                 visibleMonth = YearMonth.from(initial)
             }
+            if (showMessage) {
+                refreshMessage = if (loaded != null) {
+                    "Plantão atualizado"
+                } else {
+                    "Não foi possível atualizar. Mantendo dados locais."
+                }
+            }
+        } finally {
+            isRefreshing = false
         }
     }
+
+    LaunchedEffect(Unit) { refreshFromFirebase(showMessage = false) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -178,6 +198,25 @@ fun PlantaoScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.width(4.dp))
             Text("Plantão COSI", style = MaterialTheme.typography.titleLarge, color = SocOnBackground, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            IconButton(
+                onClick = { scope.launch { refreshFromFirebase(showMessage = true) } },
+                enabled = !isRefreshing
+            ) {
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = "Atualizar plantão",
+                    tint = SocOnSurface.copy(alpha = if (isRefreshing) 0.34f else 1f)
+                )
+            }
+        }
+
+        refreshMessage?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = SocOnSurfaceVariant
+            )
         }
 
         PlantaoHeroCard(

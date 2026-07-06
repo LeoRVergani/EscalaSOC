@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,7 +52,9 @@ import br.com.leorvergani.escalasoc.data.parser.DayShiftsReader
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
+import br.com.leorvergani.escalasoc.data.session.LoggedMemberResolver
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
@@ -71,6 +75,7 @@ import br.com.leorvergani.escalasoc.ui.theme.SocPrimary
 import br.com.leorvergani.escalasoc.ui.theme.SocSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocSurfaceElevated
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -82,34 +87,88 @@ private val weekHeaders = listOf("DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB
 
 @Composable
 fun CalendarScreen(onOpenPlantao: () -> Unit = {}) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var firebaseParseResult by remember { mutableStateOf<ScaleParseResult?>(null) }
+    var memberNotFound by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var refreshMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    suspend fun refreshFromFirebase(showMessage: Boolean) {
         val userEmail = UserSession.userEmail
         val isDemoUser = DemoUser.entries.any { it.email.equals(userEmail, ignoreCase = true) }
-        if (!isDemoUser) {
-            firebaseParseResult = ActiveScheduleGateway.loadActiveSchedule(
+        if (isDemoUser) {
+            if (showMessage) refreshMessage = "Modo Demo não usa o Firebase."
+            return
+        }
+
+        isRefreshing = true
+        try {
+            val resolution = LoggedMemberResolver.resolve(
                 teamId = "soc",
-                expectedScaleName = userEmail?.substringBefore("@"),
+                userEmail = userEmail,
+                localCollaborators = ScaleSession.lastParseResult?.collaborators.orEmpty()
+            )
+            memberNotFound = userEmail != null && !resolution.found
+            if (resolution.scaleName != null && resolution.scaleName != ScaleSession.selectedCollaborator) {
+                ScaleSessionCoordinator(context).selectCollaborator(resolution.scaleName)
+                if (ScaleSession.selectedCollaborator != resolution.scaleName) {
+                    ScaleSession.selectedCollaborator = resolution.scaleName
+                }
+            }
+            val result = ActiveScheduleGateway.loadActiveSchedule(
+                teamId = "soc",
+                expectedScaleName = resolution.scaleName,
                 fallbackCollaborator = ScaleSession.selectedCollaborator
             )
+            firebaseParseResult = result
+            if (showMessage) {
+                refreshMessage = if (result != null) {
+                    "Escala atualizada"
+                } else {
+                    "Não foi possível atualizar. Mantendo dados locais."
+                }
+            }
+        } finally {
+            isRefreshing = false
         }
     }
+
+    LaunchedEffect(Unit) { refreshFromFirebase(showMessage = false) }
 
     val parseResult = firebaseParseResult ?: ScaleSession.lastParseResult
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
         PremiumHeader(onOpenPlantao = onOpenPlantao)
+        if (memberNotFound) {
+            SocCard(borderColor = SocPrimary.copy(alpha = 0.30f), containerColor = SocSurfaceElevated.copy(alpha = 0.82f)) {
+                Text(
+                    "Não encontramos sua escala para esta conta. Verifique se seu usuário está cadastrado no time SOC.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SocOnSurfaceVariant
+                )
+            }
+        }
         if (parseResult == null || parseResult.days.isEmpty()) {
             DemoCalendarContent()
         } else {
-            RealCalendarContent(parseResult)
+            RealCalendarContent(
+                result = parseResult,
+                isRefreshing = isRefreshing,
+                refreshMessage = refreshMessage,
+                onRefresh = { scope.launch { refreshFromFirebase(showMessage = true) } }
+            )
         }
     }
 }
 
 @Composable
-private fun RealCalendarContent(result: ScaleParseResult) {
+private fun RealCalendarContent(
+    result: ScaleParseResult,
+    isRefreshing: Boolean,
+    refreshMessage: String?,
+    onRefresh: () -> Unit
+) {
     var selectedDay by remember(result) { mutableStateOf(result.bestInitialSelectedDay()) }
     var selectedDate by remember(result) { mutableStateOf(selectedDay?.date ?: result.periodStart ?: LocalDate.now()) }
     var visibleMonth by remember(result) { mutableStateOf(YearMonth.from(selectedDate)) }
@@ -124,8 +183,17 @@ private fun RealCalendarContent(result: ScaleParseResult) {
         canGoPrevious = visibleMonth.isAfter(firstMonth),
         canGoNext = visibleMonth.isBefore(lastMonth),
         onPrevious = { visibleMonth = visibleMonth.minusMonths(1) },
-        onNext = { visibleMonth = visibleMonth.plusMonths(1) }
+        onNext = { visibleMonth = visibleMonth.plusMonths(1) },
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh
     )
+    refreshMessage?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = SocOnSurfaceVariant
+        )
+    }
     PeriodCalendarView(
         yearMonth = visibleMonth,
         daysByDate = daysByDate,
@@ -150,7 +218,9 @@ private fun CalendarMonthHeader(
     canGoPrevious: Boolean,
     canGoNext: Boolean,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         MonthNavButton(enabled = canGoPrevious, onClick = onPrevious, previous = true)
@@ -176,6 +246,16 @@ private fun CalendarMonthHeader(
             )
         }
         MonthNavButton(enabled = canGoNext, onClick = onNext, previous = false)
+        if (onRefresh != null) {
+            IconButton(onClick = onRefresh, enabled = !isRefreshing, modifier = Modifier.size(42.dp)) {
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = "Atualizar escala",
+                    tint = SocOnSurface.copy(alpha = if (isRefreshing) 0.34f else 0.88f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
     }
 }
 

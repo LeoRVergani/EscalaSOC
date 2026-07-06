@@ -57,7 +57,6 @@ import br.com.leorvergani.escalasoc.data.parser.ScaleWorkbookParser
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.validCollaborators
-import br.com.leorvergani.escalasoc.ui.components.CollaboratorSelectorCard
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
@@ -215,14 +214,7 @@ fun ImportScaleScreen(onOpenPlantao: () -> Unit = {}) {
 
                 if (result.validCollaborators().isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
-                    CollaboratorSelectorCard(
-                        collaborators = result.validCollaborators(),
-                        selectedCollaborator = ScaleSession.selectedCollaborator ?: selectedTechnician,
-                        onSelect = { collaborator ->
-                            selectedTechnician = collaborator
-                            parseResult = coordinator.selectCollaborator(collaborator) ?: parseResult
-                        }
-                    )
+                    IdentifiedCollaboratorCard()
                 }
             }
 
@@ -246,6 +238,31 @@ fun ImportScaleScreen(onOpenPlantao: () -> Unit = {}) {
                     selectedTechnician = downloaded.selectedCollaborator.orEmpty()
                 }
             )
+    }
+}
+
+@Composable
+private fun IdentifiedCollaboratorCard() {
+    val collaborator = ScaleSession.selectedCollaborator?.takeIf { it.isNotBlank() }
+
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f), containerColor = SocSurfaceElevated.copy(alpha = 0.88f)) {
+        Text("Identidade da escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface)
+        if (collaborator == null) {
+            Text(
+                "Não encontramos sua escala para esta conta. Verifique se seu usuário está cadastrado no time SOC.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AlertCritical,
+                fontWeight = FontWeight.SemiBold
+            )
+        } else {
+            Text(
+                "Colaborador identificado: $collaborator",
+                style = MaterialTheme.typography.bodySmall,
+                color = SocOnSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
