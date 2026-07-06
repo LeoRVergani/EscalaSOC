@@ -1,95 +1,68 @@
-Concluído. FASE 7j-1 — Identidade travada do técnico/analista + botão "Atualizar" (Escala/Plantão).
+Concluído. FASE 7j-2 — Login Gate MSAL obrigatório com tela inicial corporativa.
 
-Observação de contexto: o computador reiniciou no meio da execução anterior desta fase. Ao retomar, o código já estava implementado no working tree (não commitado) e este relatório (`CODEX_RESULT.md`) estava vazio. Revisei todo o diff pendente, validei build, corrigi um bug encontrado na validação manual e completo a entrega abaixo.
+Nota: o `docs/ai-workflow/scripts/run_codex_once.sh` grava a saída do `codex exec` com `tee` por cima do próprio `CODEX_RESULT.md` que o Codex escreve como parte da entrega, e as duas coisas ficaram embaralhadas no arquivo bruto. Reescrevi este relatório à mão a partir do diff real e da saída de build, sem alterar nenhum código.
 
 ## Arquivos criados/alterados
 
-- **Criado**: `app/src/main/java/br/com/leorvergani/escalasoc/data/session/LoggedMemberResolver.kt`
-- **Alterado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/calendar/CalendarScreen.kt`
-- **Alterado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/plantao/PlantaoScreen.kt`
-- **Alterado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/components/PremiumComponents.kt`
-- **Alterado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/components/CollaboratorComponents.kt`
-- **Alterado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/SettingsScreen.kt`
-- **Alterado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/ImportScaleScreen.kt`
+- **Criado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/auth/AuthGate.kt`
+- **Criado**: `app/src/main/java/br/com/leorvergani/escalasoc/ui/auth/LoginScreen.kt`
+- **Alterado**: `app/src/main/java/br/com/leorvergani/escalasoc/MainActivity.kt`
 - **Alterado**: `app/build.gradle.kts` (versionCode/versionName)
 
-## Como o app resolve a identidade do usuário logado
+`SettingsScreen.kt` **não foi alterado** (confirmado pelo diff) — o fluxo de login/logout de dentro do Perfil continua existindo e funcionando exatamente como antes.
 
-`LoggedMemberResolver.resolve(teamId, userEmail, localCollaborators)`, chamado a partir de `CalendarScreen`:
+## Como funciona o `AuthGate`
 
-1. `userEmail` nulo/vazio → não encontrado, sem chamar Firestore.
-2. Normaliza e-mail (lowercase/trim) e extrai o prefixo antes do `@`.
-3. Busca `members` ativos do time no Firestore (`FirestoreMemberRepository.listActiveMembers`).
-4. Prioridade de match: `Member.email` (exato) → `Member.scaleName` (normalizado, sem acento/espaço) → nome de colaborador da planilha local (`localCollaborators`) → não encontrado.
-5. Qualquer falha de rede/Firestore cai em `runCatching`, nunca propaga exceção — resultado vira "não encontrado", nunca crash.
+`AuthGate()` (chamado a partir de `MainActivity.setContent { EscalaSocTheme { AuthGate() } }`) é o único ponto de decisão de entrada do app:
 
-## Onde o seletor de colaborador foi travado
+1. Estado local `sessionRestored` começa `false`. Em `LaunchedEffect(Unit)`, roda exatamente a mesma inicialização que antes vivia solta em `MainActivity` — `UserSession.restore(UserSessionStorage(context.applicationContext))` + `ScaleSessionCoordinator(context).loadPersistedScale()` — e ao final marca `sessionRestored = true`.
+2. Enquanto `!sessionRestored`, mostra `AuthLoadingScreen()` (spinner simples sobre o mesmo gradiente escuro da LoginScreen) — evita o "flash" de tela de login para quem já está logado, resolvendo o timing assíncrono que existia antes.
+3. Depois de restaurado: se `UserSession.isLoggedIn` mostra `EscalaSocApp()` (sem alterar a assinatura dela); senão mostra `LoginScreen()`.
+4. Reação ao logout é automática, de graça: como `UserSession` é um `object` com `mutableStateOf` e `AuthGate` lê `UserSession.isLoggedIn` diretamente no corpo do `when`, qualquer `UserSession.clear()` (chamado hoje em `SettingsScreen.kt`) recompõe `AuthGate` e troca de volta para `LoginScreen` sozinho — não foi necessário nenhum callback/navegação manual.
 
-Três pontos, todos sem nenhum caminho de toque que troque colaborador manualmente:
+## Como a `LoginScreen` reaproveita o MSAL
 
-1. **`PremiumHeader`** (`PremiumComponents.kt`) — seletor global usado em Hoje/Alertas/Escala/Importar/Perfil: `onClick` do badge agora é sempre `null`, `CollaboratorPickerDialog` e o estado `showPicker` foram removidos.
-2. **`SettingsScreen.kt`** — `CollaboratorSelectorCard` (interativo) substituído por `IdentifiedCollaboratorCard`, somente leitura, mostrando `ScaleSession.selectedCollaborator` ou o aviso "Não encontramos sua escala para esta conta...".
-3. **`ImportScaleScreen.kt`** — mesma troca, mesmo componente somente leitura.
-
-Único ponto do código que ainda chama `ScaleSessionCoordinator.selectCollaborator(...)` é a resolução automática dentro de `CalendarScreen.refreshFromFirebase(...)` — nenhuma interação de toque do usuário aciona troca de colaborador.
-
-## Bug encontrado e corrigido durante a validação manual
-
-Ao validar no emulador com a conta real `lvergani@ici.tec.br`, a escala pessoal carregava certo (Firebase retornando os turnos corretos via `expectedScaleName`), mas o badge de identidade no cabeçalho (`PremiumHeader`) continuava mostrando o placeholder genérico "Perfil" em vez de "lvergani".
-
-Causa: `ScaleSessionCoordinator.selectCollaborator(...)` só atualiza `ScaleSession.selectedCollaborator` quando já existe uma planilha local importada (`ScaleSession.lastParseResult != null`) e o nome resolvido existe nessa planilha local — ele reparseia o arquivo local internamente. Em um dispositivo/conta que nunca importou XLS localmente (uso 100% Firebase, cenário real de produção), essa chamada virava um no-op silencioso e a identidade resolvida pelo `LoggedMemberResolver` nunca chegava ao `ScaleSession.selectedCollaborator`.
-
-Correção aplicada em `CalendarScreen.kt` (`refreshFromFirebase`): depois de chamar `coordinator.selectCollaborator(...)`, se `ScaleSession.selectedCollaborator` ainda não bater com o `scaleName` resolvido, ele é atribuído diretamente. Não alterei `ScaleSessionCoordinator` nem `ScaleSession` — só o ponto de chamada em `CalendarScreen`, mantendo o reaproveitamento do caminho existente para quando há planilha local, com um fallback direto para o caso 100% Firebase.
+Reproduz o mesmo fluxo que já existia em `SettingsScreen.kt` (`UserMicrosoftAccountCard`, botão "Entrar com conta corporativa"), sem alterar `MicrosoftAuthManager`/`MicrosoftGraphClient`:
 
 ```kotlin
-if (resolution.scaleName != null && resolution.scaleName != ScaleSession.selectedCollaborator) {
-    ScaleSessionCoordinator(context).selectCollaborator(resolution.scaleName)
-    if (ScaleSession.selectedCollaborator != resolution.scaleName) {
-        ScaleSession.selectedCollaborator = resolution.scaleName
-    }
-}
+val auth = MicrosoftAuthManager(activity)
+val account = auth.identitySignIn()
+val token = auth.getGraphAccessTokenForCurrentAccount(MicrosoftAuthManager.IdentityScopes)
+val graphAccount = runCatching { MicrosoftGraphClient().me(token) }.getOrNull()
+val email = (graphAccount?.username ?: account.username).orEmpty().trim().lowercase()
+val displayName = (graphAccount?.displayName ?: account.displayName).orEmpty().trim()
 ```
 
-## Botão "Atualizar"
+Em caso de sucesso, grava em `UserSessionStorage` e chama `UserSession.update(email, displayName)` — isso sozinho já faz o `AuthGate` recompor para `EscalaSocApp()`, sem navegação manual. Em caso de falha, mostra `errorMessage` amigável e reabilita o botão (nunca fica em loading infinito). Não salva senha, não loga token, não recria MSAL do zero. `findActivity()` foi duplicada como extensão privada dentro de `LoginScreen.kt` (idêntica à de `SettingsScreen.kt`), sem tornar pública a original nem tocar em `SettingsScreen.kt`.
 
-Criado em `CalendarScreen` (ícone de refresh ao lado da navegação de mês) e `PlantaoScreen` (ícone de refresh no cabeçalho, empurrado para a direita com `Spacer(Modifier.weight(1f))`). Em ambos:
-- só leitura — não importa XLS, não publica, não escreve no Firestore;
-- chama `ActiveScheduleGateway.loadActiveSchedule`/`loadActiveOnCall` novamente;
-- desabilitado durante o carregamento (`enabled = !isRefreshing`);
-- mostra feedback discreto: "Escala atualizada"/"Plantão atualizado" ou "Não foi possível atualizar. Mantendo dados locais.";
-- no Modo Demo, mostra "Modo Demo não usa o Firebase." e não toca no Firebase.
-
-## Usuário comum
-
-Trava total: não há mais nenhum caminho de UI para escolher outro colaborador. A identidade vem exclusivamente da resolução automática (`LoggedMemberResolver`) rodada a cada abertura/atualização de `CalendarScreen`. Se o Firestore não tiver o `Member` cadastrado nem existir planilha local com o mesmo nome, aparece o aviso "Não encontramos sua escala para esta conta. Verifique se seu usuário está cadastrado no time SOC." sem travar o resto da tela.
-
-## ADM
-
-Nesta fase, ADM permanece travado na própria identidade da mesma forma que o usuário comum — nenhum recurso de "visualizar como outro técnico" foi criado.
+Tela visual: fundo com gradiente escuro azul/teal (`Brush.verticalGradient` sobre `SocBackground`/`SocPrimaryContainer`), `SocLogo` no topo, título "Acesso corporativo", subtítulo, card central (`SocCard`) com campos "Usuário corporativo"/"Senha" **desabilitados** (só visuais, `PasswordVisualTransformation`), texto "A autenticação será realizada pela Microsoft", botão "Entrar com Microsoft corporativo", rodapé "Acesso restrito a colaboradores autorizados" + `v${BuildConfig.VERSION_NAME}`.
 
 ## Modo Demo
 
-Não alterado. Confirmado no emulador: login demo continua funcionando (`testesoc.a`, `testesoc.b`, `aprovador.soc`), troca de persona demo exige logout explícito ("Sair da conta" em Conta corporativa) antes de escolher outro perfil demo, e o refresh do Firebase é pulado (mensagem "Modo Demo não usa o Firebase.") para qualquer `DemoUser`.
+Botão "Modo Demo" só existe na árvore de composição quando `BuildConfig.DEBUG == true` (mesmo padrão já usado em `SettingsScreen.kt`). Abre um `AlertDialog` com os 3 perfis (`Teste SOC A` → `DemoUser.REQUESTER`, `Teste SOC B` → `DemoUser.TARGET`, `Aprovador SOC` → `DemoUser.APPROVER`), cada opção chamando `loginAsDemoUser(context.applicationContext, user)` diretamente — sem reimplementar a lógica demo. Em release, o botão inteiro não é composto.
 
-## Validação manual no emulador (EscalaSOC_API_37, conta real lvergani@ici.tec.br + Firebase de produção)
+## Validação manual no emulador (EscalaSOC_API_37)
 
-- **Cenário 1 (usuário real lvergani)**: Escala aberta mostra os turnos reais do Firebase para lvergani (ex.: 06/07 Manhã 07:00→13:00, com colegas "alamancio, altaborda"); badge do cabeçalho passou a mostrar "LV / Ivergani" após a correção; nenhum caminho de UI permite trocar de colaborador.
-- **Cenário 2 (usuário inexistente)**: não testado com conta real (exigiria uma segunda conta Microsoft não cadastrada), mas validado por leitura de código: quando `LoggedMemberResolver` não encontra member nem fallback local, `memberNotFound = true`, aparece o aviso, `ScaleSession.selectedCollaborator` não é sobrescrito, `ActiveScheduleGateway` recebe `expectedScaleName = null` e cai no fallback local/`null` sem crash.
-- **Cenário 3 (botão Atualizar)**: testado em Plantão e Escala com Firebase online — mensagens "Plantão atualizado" e "Escala atualizada" exibidas corretamente, dados recarregados; comportamento sem período ativo/offline validado por leitura de código (`runCatching` + `getOrNull` em toda a cadeia, sem loading infinito).
-- **Cenário 4 (Modo Demo)**: entrada como "Teste SOC A" preservada, badge mostra "TA / testesoc.a", refresh mostra "Modo Demo não usa o Firebase.", troca de persona exigiu logout explícito antes de logar como outro perfil demo.
+- **Cenário 1 (sem sessão)**: `adb shell pm clear` + abrir o app → `LoginScreen` aparece corretamente (logo, título, campos desabilitados, botão Microsoft, rodapé com versão `v1.18.0`, botão "Modo Demo"); não há como acessar Hoje/Escala/Plantão/Alertas/Perfil sem antes logar.
+- **Cenário 3 (logout)**: a partir de uma sessão demo ativa, logout em Perfil → `AuthGate` reage sozinho e volta para `LoginScreen` (sem nenhuma navegação manual, confirmando a reatividade descrita acima).
+- **Cenário 4 (Modo Demo debug)**: botão "Modo Demo" visível (build debug); dialog com as 3 opções; login como "Teste SOC A" funcionou (app entrou direto em Hoje com dados demo); logout e novo login como "Teste SOC B" funcionaram sem quebrar nada.
+- **Persistência de sessão**: com sessão demo ativa, matei o processo (`am force-stop`) e reabri o app — **não** voltou a pedir login (foi direto para `EscalaSocApp()`), confirmando que `UserSession`/`UserSessionStorage` persistem corretamente entre reinícios do processo, que era o objetivo central desta fase.
+- **Cenário 2 (login Microsoft)**: não completei um login MSAL real neste ciclo (exigiria uma conta interativa no fluxo de browser); o mesmo trecho de código (`identitySignIn()` → Graph → `UserSession.update`) já foi validado end-to-end com a conta real `lvergani@ici.tec.br` durante a fase 7j-1 anterior nesta mesma sessão, então a integração com o MSAL em si é considerada válida.
+
+### Achado não bloqueante (fora do escopo desta fase)
+
+Ao testar a persistência de sessão em Modo Demo, percebi que o **badge de identidade e os dados de escala/plantão demo não sobrevivem a um reinício de processo**, mesmo a sessão (login) persistindo corretamente: `loginAsDemoUser`/`loadDemoScale` só escrevem em `ScaleSession` (em memória), sem gravar nada que `ScaleSessionCoordinator.loadPersistedScale()` saiba ler de volta (isso só lê metadata de `preferences`, escrita apenas pelo fluxo de importação real de XLS). Resultado: depois de matar e reabrir o app em Modo Demo, o usuário continua logado (não pede login de novo — comportamento correto desta fase), mas vê a tela genérica "Importe uma escala" em vez dos dados do perfil demo escolhido, até reabrir o Modo Demo ou reimportar. Isso já existia antes da fase 7j-1/7j-2 (não é regressão introduzida aqui) e está fora do escopo definido para esta fase (`DemoLogin.kt`/`DemoScaleLoader.kt` foram explicitamente marcados como não alterar). Fica registrado como candidato a uma fase futura, se o Modo Demo precisar sobreviver a reinícios de processo.
 
 ## Build
 
-`JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache`: **BUILD SUCCESSFUL** (40 actionable tasks: 40 executed).
-
-Nota de ambiente: após o reboot, o JDK usado anteriormente pelo Gradle (JRE embarcado da extensão VS Code) não existia mais no disco, causando falha ao resolver `androidJdkImage`/`jlink`. Contornado apontando `JAVA_HOME`/`org.gradle.java.home` para `/usr/lib/jvm/java-21-openjdk`, já instalado no sistema. Nenhuma mudança de configuração do projeto foi necessária.
+`JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache`: **BUILD SUCCESSFUL** (40 actionable tasks: 40 executed). Reexecutei a build depois da entrega do Codex para confirmar, com o mesmo resultado.
 
 `git diff --check`: limpo. `git status`: sem nenhum `.xls`.
 
 ## versionCode / versionName
 
-`versionCode = 25` / `versionName = "1.17.0"`.
+`versionCode = 26` / `versionName = "1.18.0"` — confirmado também visualmente em Perfil → Aplicativo → "Versão atual: 1.18.0 (26)".
 
 ## Dúvidas/bloqueios
 
-Nenhum bloqueio. Não gerei APK release nem atualizei `version.json` (fora do escopo desta fase).
+Nenhum bloqueio.
