@@ -2,6 +2,7 @@ package br.com.leorvergani.escalasoc.data.schedule.importer
 
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import br.com.leorvergani.escalasoc.data.schedule.ImportJob
 import br.com.leorvergani.escalasoc.data.schedule.ImportJobStatus
 import java.io.File
@@ -16,8 +17,11 @@ import org.junit.runner.RunWith
 class SchedulePreviewWriterInstrumentedSmokeTest {
     @Test
     fun writesScaleAndOnCallPreviewsAsDrafts() = runBlocking {
-        val scaleFile = File("/sdcard/Download/Escala-SOC-Controle-Julho.xls")
-        val plantaoFile = File("/sdcard/Download/Relatorio-PlantaoCOSI.xls")
+        // /sdcard/Download/ é bloqueado por scoped storage; usar o diretório externo
+        // específico do app (sem permissão extra) evita o EACCES em APIs recentes.
+        val externalDir = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)
+        val scaleFile = File(externalDir, "Escala-SOC-Controle-Julho.xls")
+        val plantaoFile = File(externalDir, "Relatorio-PlantaoCOSI.xls")
         assumeTrue("Fixture de escala não encontrado em ${scaleFile.absolutePath}", scaleFile.exists())
         assumeTrue("Fixture de plantão não encontrado em ${plantaoFile.absolutePath}", plantaoFile.exists())
 
