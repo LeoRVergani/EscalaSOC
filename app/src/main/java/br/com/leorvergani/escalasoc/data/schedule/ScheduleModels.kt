@@ -84,6 +84,7 @@ data class OnCallPeriod(
     val name: String,
     val startDate: LocalDate,
     val endDate: LocalDate,
+    val sourceType: ScheduleSourceType,
     val active: Boolean = true,
     val sourceFileId: String? = null,
     val publishedAt: Instant? = null,
