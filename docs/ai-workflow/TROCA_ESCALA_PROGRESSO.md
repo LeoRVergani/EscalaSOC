@@ -260,6 +260,34 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 6c-2 — Login demo completo (área de debug do Modo Demo)
+
+- Data/hora: 2026-07-05 22:25
+- Fase: FASE 6c-2 — Login demo completo (sub-fase de FASE 6c)
+- Objetivo: transformar a seleção de perfil demo num **login fake completo** (preenche `UserSession`/`UserSessionStorage` como um login de verdade, sem MSAL), que já seleciona o analista da escala automaticamente — não apenas trocar o "nome selecionado".
+- Mudança de escopo durante a fase, pedida pelo usuário: depois de logado com um perfil demo, não deve ser possível trocar direto para outro perfil — é preciso sair da conta primeiro (reaproveitando o botão "Sair da conta" já existente no card "Conta corporativa"). Aplicado como correção antes do commit.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh` (execução inicial + 1 correção de comportamento).
+- Arquivos criados:
+  - `data/demo/DemoLogin.kt` — `loginAsDemoUser(context, user)`: grava `UserSessionStorage`/`UserSession` com `email`/`displayName` do perfil (sem MSAL), depois chama `loadDemoScale` (FASE 6c-1, que já seleciona o analista automaticamente como efeito do parser real) e `loadDemoPlantao`.
+  - `data/demo/DemoTeamBootstrap.kt` — `createOrUpdateDemoTeam()`: grava `DemoTeam` no Firestore via `FirestoreTeamRepository`.
+- Arquivos alterados:
+  - `data/demo/DemoAccounts.kt` — `DemoUser` ganhou o campo `displayName` ("Teste SOC A"/"Teste SOC B"/"Aprovador SOC"); `email`/`scaleName` mantidos como corrigidos na FASE 6c-1.
+  - `ui/settings/SettingsScreen.kt` — novo card privado `DemoModeCard()`, visível só em `BuildConfig.DEBUG`, logo após "Conta corporativa": 3 botões de login (visíveis só quando `!UserSession.isLoggedIn`) + botão "Criar/atualizar time demo" (sempre visível). Quando já logado, os botões de login somem e aparece "Saia da conta em \"Conta corporativa\" para trocar de perfil demo." Nenhum outro card/função do arquivo foi tocado.
+- Revisão Claude: `git status`/`git diff` conferidos em cada rodada (só os arquivos esperados); `versionCode`/`versionName` inalterados (`18`/`1.12.0`, área é debug-only); nenhum arquivo proibido tocado; `git diff --check` limpo.
+- **Teste manual completo no emulador (fluxo real, sem atalhos de debug temporário desta vez — a própria feature já é testável diretamente)**:
+  1. Perfil > "Modo demo" > "Entrar como Teste SOC A" → "Conta corporativa" passou a mostrar "Conta conectada. Teste SOC A / teste.soc1@ici.tec.br" (login preencheu a sessão oficial, igual um login real).
+  2. Escala abriu automaticamente com `testesoc.a` selecionado (sem seleção manual) e os dados fake corretos (dia 05/07 Manhã 07:00→13:00).
+  3. De volta ao Perfil, os 3 botões de login sumiram, substituídos por "Saia da conta em \"Conta corporativa\" para trocar de perfil demo." — confirma o ajuste pedido.
+  4. "Criar/atualizar time demo" → "Time demo atualizado." (gravação real confirmada no Firestore do projeto `escalaici`).
+  5. "Sair da conta" → "Conta corporativa" voltou a "Conta desconectada.", e os 3 botões de login do Modo Demo reapareceram — confirma que o mesmo botão de logout já existente cobre a sessão demo sem precisar de nenhum código novo de logout.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** em todas as rodadas.
+- Problemas encontrados: nenhum bug; só o ajuste de comportamento pedido pelo usuário (bloquear troca sem logout), aplicado via correção antes do commit.
+- **Requisito capturado para fase futura (não implementado agora)**: o usuário pediu que, depois que existir uma tela de login unificada de verdade, o seletor de nome no topo do app (hoje o chip que abre "Selecionar analista", em `SelectedCollaboratorBadge`/`CollaboratorPickerDialog`) deveria simplificar para mostrar só a ação "Sair", em vez de permitir trocar livremente de analista/identidade. Isso faz sentido junto com FASE 6d/6e (seleção de time ativo) ou uma fase dedicada de unificação do login — registrar aqui para não perder o requisito.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 6c-2 - login demo completo`).
+- Próxima etapa: **FASE 6d — Administração de times** (tela real de cadastro de times/aprovadores, com bootstrap via `ALLOWED_ADMIN_EMAILS`). Sem paradas obrigatórias adicionais.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

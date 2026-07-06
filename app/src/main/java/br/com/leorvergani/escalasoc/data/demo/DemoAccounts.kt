@@ -5,21 +5,25 @@ import java.time.Instant
 
 enum class DemoUser(
     val email: String,
+    val displayName: String,
     val scaleName: String,
     val role: String
 ) {
     REQUESTER(
         email = "teste.soc1@ici.tec.br",
+        displayName = "Teste SOC A",
         scaleName = "testesoc.a",
         role = "solicitante"
     ),
     TARGET(
         email = "teste.soc2@ici.tec.br",
+        displayName = "Teste SOC B",
         scaleName = "testesoc.b",
         role = "destino"
     ),
     APPROVER(
         email = "aprovador.soc@ici.tec.br",
+        displayName = "Aprovador SOC",
         scaleName = "aprovador.soc",
         role = "aprovador"
     )

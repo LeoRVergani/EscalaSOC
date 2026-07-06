@@ -54,6 +54,9 @@ import br.com.leorvergani.escalasoc.data.admin.AdminConfig
 import br.com.leorvergani.escalasoc.data.admin.AdminDropboxRepository
 import br.com.leorvergani.escalasoc.data.admin.AdminOneDriveRepository
 import br.com.leorvergani.escalasoc.data.admin.AdminStateStorage
+import br.com.leorvergani.escalasoc.data.demo.DemoUser
+import br.com.leorvergani.escalasoc.data.demo.createOrUpdateDemoTeam
+import br.com.leorvergani.escalasoc.data.demo.loginAsDemoUser
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
 import br.com.leorvergani.escalasoc.data.notifications.getPauseWindow
 import br.com.leorvergani.escalasoc.data.notifications.getShiftNotificationTime
@@ -176,6 +179,9 @@ fun SettingsScreen(
 
         AdminScaleCard()
         UserMicrosoftAccountCard()
+        if (BuildConfig.DEBUG) {
+            DemoModeCard()
+        }
         ShiftSwapEntryCard(onOpenSwap = onOpenSwap)
 
         NotificationSettingsCard(
@@ -219,6 +225,73 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun DemoModeCard() {
+    if (!BuildConfig.DEBUG) return
+
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var message by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+
+    fun login(user: DemoUser) {
+        if (loading) return
+        message = "Carregando perfil demo..."
+        loading = true
+        scope.launch {
+            runCatching {
+                loginAsDemoUser(context.applicationContext, user)
+            }.onSuccess {
+                message = "Perfil demo carregado: ${user.displayName}."
+            }.onFailure {
+                message = "Não foi possível carregar o perfil demo."
+            }
+            loading = false
+        }
+    }
+
+    fun updateTeam() {
+        if (loading) return
+        message = "Atualizando time demo..."
+        loading = true
+        scope.launch {
+            createOrUpdateDemoTeam()
+                .onSuccess { message = "Time demo atualizado." }
+                .onFailure { message = "Não foi possível atualizar o time demo." }
+            loading = false
+        }
+    }
+
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f), containerColor = SocSurfaceElevated.copy(alpha = 0.88f)) {
+        Text("Modo demo", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        Text("Dados fake, somente debug.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (message.isNotBlank()) {
+            Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+
+        if (!UserSession.isLoggedIn) {
+            TextButton(enabled = !loading, onClick = { login(DemoUser.REQUESTER) }) {
+                Text("Entrar como Teste SOC A", color = if (loading) SocOnSurfaceVariant else SocPrimary)
+            }
+            TextButton(enabled = !loading, onClick = { login(DemoUser.TARGET) }) {
+                Text("Entrar como Teste SOC B", color = if (loading) SocOnSurfaceVariant else SocPrimary)
+            }
+            TextButton(enabled = !loading, onClick = { login(DemoUser.APPROVER) }) {
+                Text("Entrar como Aprovador SOC", color = if (loading) SocOnSurfaceVariant else SocPrimary)
+            }
+        } else {
+            Text(
+                "Saia da conta em \"Conta corporativa\" para trocar de perfil demo.",
+                color = SocOnSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        TextButton(enabled = !loading, onClick = { updateTeam() }) {
+            Text("Criar/atualizar time demo", color = if (loading) SocOnSurfaceVariant else SocPrimary)
+        }
     }
 }
 
