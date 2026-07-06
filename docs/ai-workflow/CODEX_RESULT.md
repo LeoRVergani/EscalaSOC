@@ -1,111 +1,50 @@
-FASE 7d-1 concluída na branch `feature/troca-escala-microsoft-firebase`.
+Implementado e documentado em [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md).
 
-Criei os 4 arquivos permanentes em `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/` e atualizei [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md) com o relatório completo, incluindo a evidência dos fixtures reais.
+Criados os 8 arquivos pedidos:
+- `SourceFileRepository` + Firestore repo + mapper
+- `ImportJobRepository` + Firestore repo + mapper
+- `ScheduleImportPreviewWriter`
+- `SchedulePreviewWriterInstrumentedSmokeTest`
 
-Validações executadas:
-- `./gradlew testDebugUnitTest --tests "br.com.leorvergani.escalasoc.data.schedule.importer.LocalFixtureImportPreviewManualCheckTest"`: passou.
-- Fixture escala: `2026-06-26` a `2026-07-25`, 9 membros, 270 assignments, 0 warnings, 0 errors.
-- Fixture plantão: `2026-06-25` a `2026-07-26`, 31 assignments, 0 warnings, 0 errors.
-- Teste temporário removido ao final.
+A guarda contra período ativo ficou em `saveSchedulePreview(...)` e `saveOnCallPreview(...)`, antes de qualquer gravação. Os períodos e plantões são forçados para rascunho (`active = false`, `publishedAt = null`, `publishedBy = null`), e `OnCallAssignment` também sai `active = false`.
+
+Validação:
 - `./gradlew clean assembleDebug`: passou.
 - `git diff --check`: limpo.
-- Nenhum `.xls` aparece no `git status`.
+- `./gradlew assembleDebugAndroidTest`: bloqueado pelo sandbox antes de compilar, por lock em `~/.gradle` e depois por bloqueio de socket local do Gradle (`FileLockContentionHandler`). Registrei a saída completa em `CODEX_RESULT.md`.
 
-Observação de worktree: já existiam alterações fora desta fase em `docs/ai-workflow/NEXT_CODEX_PROMPT.md` e `referencias/claude/escala-soc/build/`; não mexi nelas. `versionCode`/`versionName` não foram alterados.
-ectedCollaborator = null` para discovery. Essa chamada fornece a lista completa de colaboradores, o período base e warnings/errors do arquivo.
+Não alterei os arquivos da FASE 7c/7d-1, nem `ScheduleModels.kt`, `ScheduleEnums.kt`, parser, telas, Dropbox/OneDrive/update ou versão. `versionCode = 21`, `versionName = 1.13.1`, e nenhum `.xls/.xlsx` aparece no `git status`.
 
-Se houver errors, nenhum colaborador, ou período ausente, o preview volta com `period = null`, `members = emptyList()` e `assignments = emptyList()`.
+Observação: já existiam alterações fora desta fase em `docs/ai-workflow/NEXT_CODEX_PROMPT.md` e `referencias/claude/escala-soc/build/`; preservei.
+/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportPreviewWriter.kt`
+   - Coordenador que grava previews de escala e plantão como rascunho no Firestore, cria `source_files`/`import_jobs`, marca job como `FAILED` em falha posterior e nunca publica automaticamente.
+8. `app/src/androidTest/java/br/com/leorvergani/escalasoc/data/schedule/importer/SchedulePreviewWriterInstrumentedSmokeTest.kt`
+   - Smoke test instrumentado entregue para execução futura em emulador/dispositivo com fixtures em `/sdcard/Download`.
 
-Quando o discovery é válido, o conversor cria um `SchedulePeriod` inativo (`active = false`) com `periodId = teamId + yyyyMM`, gera um `Member` determinístico por nome da aba `Escalistas`, e então chama o parser novamente para cada colaborador. Os `days` de cada chamada viram `ScheduleAssignment`, com mapeamento explícito de `ShiftType` para `AssignmentType`, horários montados só quando `startTime`/`endTime` existem, `memberEmail = null`, `sourceFileId = null` e warnings/errors acumulados com `distinct()`.
+## Arquivos preservados
 
-## Conversão do plantão
+Nenhum arquivo da FASE 7c/7d-1 foi alterado:
 
-`OnCallImportConverter` chama `PlantaoWorkbookParser.parse(...)` uma vez. Como esse parser lança exceção em caso de falha, a chamada fica protegida por `try/catch` e retorna preview com `period = null` e `errors` preenchido quando necessário.
+- `MemberRepository.kt`, `FirestoreMemberRepository.kt`, `MemberFirestoreMapper.kt`
+- `ScheduleRepository.kt`, `FirestoreScheduleRepository.kt`, `ScheduleFirestoreMapper.kt`
+- `OnCallRepository.kt`, `FirestoreOnCallRepository.kt`, `OnCallFirestoreMapper.kt`
+- `ScheduleImportPreview.kt`, `ScheduleImportConverter.kt`, `OnCallImportConverter.kt`, `LocalFixtureImportPreview.kt`
 
-Em sucesso, cria `OnCallPeriod` inativo (`active = false`) com `periodId = "${teamId}_oncall_${yyyyMM}"`, label padrão `"Plantão"` quando nenhum label é informado, e um `OnCallAssignment` por `PlantaoShift`, usando `onCallId = "${teamId}_${shift.id}"`, `scaleName = shift.plantonista` e `notes = shift.source`.
+Também não foram alterados `ScheduleModels.kt`, `ScheduleEnums.kt`, parser, telas, Dropbox, OneDrive, atualização do app, `versionCode` ou `versionName`.
 
-## Validação com fixtures reais
+## Guardas e rascunho
 
-Fixtures encontrados:
+- A guarda contra sobrescrever período ativo está em `ScheduleImportPreviewWriter.saveSchedulePreview(...)`, antes de qualquer gravação, usando `scheduleRepository.listSchedulePeriods(preview.teamId)` e comparando `periodId` + `active == true`.
+- A guarda equivalente de plantão está em `ScheduleImportPreviewWriter.saveOnCallPreview(...)`, antes de qualquer gravação, usando `onCallRepository.listOnCallPeriods(preview.teamId)` e comparando `periodId` + `active == true`.
+- `SchedulePeriod` é gravado com `sourceFileId` preenchido e `active = false`, `publishedAt = null`, `publishedBy = null`.
+- `OnCallPeriod` é gravado com `sourceFileId` preenchido e `active = false`, `publishedAt = null`, `publishedBy = null`.
+- `OnCallAssignment` é gravado com `sourceFileId` preenchido e `active = false`.
 
-- `/home/lvergani/Downloads/Escala-SOC-Controle-Julho.xls`
-- `/home/lvergani/Downloads/Relatorio-PlantaoCOSI.xls`
+## Validação
 
-Comando executado:
+### `./gradlew clean assembleDebug`
 
-```text
-./gradlew testDebugUnitTest --tests "br.com.leorvergani.escalasoc.data.schedule.importer.LocalFixtureImportPreviewManualCheckTest"
-```
-
-Saída do Gradle:
-
-```text
-Calculating task graph as no cached configuration is available for tasks: testDebugUnitTest --tests br.com.leorvergani.escalasoc.data.schedule.importer.LocalFixtureImportPreviewManualCheckTest
-> Task :app:preBuild UP-TO-DATE
-> Task :app:preDebugBuild UP-TO-DATE
-> Task :app:preDebugUnitTestBuild UP-TO-DATE
-> Task :app:javaPreCompileDebug UP-TO-DATE
-> Task :app:generateDebugResources UP-TO-DATE
-> Task :app:processDebugGoogleServices UP-TO-DATE
-> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
-> Task :app:generateDebugBuildConfig UP-TO-DATE
-> Task :app:javaPreCompileDebugUnitTest
-> Task :app:extractDeepLinksDebug UP-TO-DATE
-> Task :app:mapDebugSourceSetPaths UP-TO-DATE
-> Task :app:packageDebugResources UP-TO-DATE
-> Task :app:processDebugNavigationResources UP-TO-DATE
-> Task :app:checkDebugAarMetadata UP-TO-DATE
-> Task :app:compileDebugNavigationResources UP-TO-DATE
-> Task :app:parseDebugLocalResources UP-TO-DATE
-> Task :app:generateDebugRFile UP-TO-DATE
-> Task :app:processDebugMainManifest UP-TO-DATE
-> Task :app:processDebugManifest UP-TO-DATE
-> Task :app:processDebugManifestForPackage UP-TO-DATE
-> Task :app:mergeDebugResources UP-TO-DATE
-> Task :app:processDebugResources UP-TO-DATE
-> Task :app:compileDebugKotlin
-> Task :app:processDebugJavaRes
-> Task :app:compileDebugJavaWithJavac UP-TO-DATE
-> Task :app:bundleDebugClassesToCompileJar
-> Task :app:bundleDebugClassesToRuntimeJar
-> Task :app:compileDebugUnitTestKotlin
-> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
-> Task :app:processDebugUnitTestJavaRes
-> Task :app:testDebugUnitTest
-
-BUILD SUCCESSFUL in 8s
-27 actionable tasks: 8 executed, 19 up-to-date
-Configuration cache entry stored.
-```
-
-O Gradle não imprimiu os `println` no console, mas eles ficaram no XML `app/build/test-results/testDebugUnitTest/TEST-br.com.leorvergani.escalasoc.data.schedule.importer.LocalFixtureImportPreviewManualCheckTest.xml` antes do `clean`:
-
-```text
-teamName=SOC
-schedule.periodStart=2026-06-26
-schedule.periodEnd=2026-07-25
-schedule.members=9
-schedule.assignments=270
-schedule.warnings=0
-schedule.errors=0
-onCall.periodStart=2026-06-25
-onCall.periodEnd=2026-07-26
-onCall.assignments=31
-onCall.warnings=0
-onCall.errors=0
-```
-
-O arquivo temporário `app/src/test/java/br/com/leorvergani/escalasoc/data/schedule/importer/LocalFixtureImportPreviewManualCheckTest.kt` foi apagado ao final.
-
-## Build final
-
-Comando executado:
-
-```text
-./gradlew clean assembleDebug
-```
-
-Saída:
+Resultado: passou.
 
 ```text
 Calculating task graph as configuration cache cannot be reused because a build logic input of type 'IsTerminalSmartValueSource' has changed.
@@ -114,25 +53,25 @@ Calculating task graph as configuration cache cannot be reused because a build l
 > Task :app:preDebugBuild UP-TO-DATE
 > Task :app:clean
 > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
-> Task :app:createDebugCompatibleScreenManifests
-> Task :app:generateDebugResources
-> Task :app:generateDebugBuildConfig
-> Task :app:validateSigningDebug
-> Task :app:javaPreCompileDebug
-> Task :app:processDebugGoogleServices
-> Task :app:writeDebugSigningConfigVersions
-> Task :app:writeDebugAppMetadata
-> Task :app:mapDebugSourceSetPaths
-> Task :app:desugarDebugFileDependencies
-> Task :app:processDebugNavigationResources
-> Task :app:extractDeepLinksDebug
 > Task :app:mergeDebugJniLibFolders
+> Task :app:generateDebugResources
+> Task :app:validateSigningDebug
+> Task :app:desugarDebugFileDependencies
+> Task :app:processDebugGoogleServices
+> Task :app:writeDebugAppMetadata
+> Task :app:javaPreCompileDebug
+> Task :app:generateDebugBuildConfig
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:mapDebugSourceSetPaths
+> Task :app:extractDeepLinksDebug
 > Task :app:mergeDebugAssets
-> Task :app:compileDebugNavigationResources
-> Task :app:compressDebugAssets
+> Task :app:processDebugNavigationResources
 > Task :app:mergeDebugNativeLibs
-> Task :app:checkDebugAarMetadata
+> Task :app:compressDebugAssets
+> Task :app:compileDebugNavigationResources
 > Task :app:packageDebugResources
+> Task :app:checkDebugAarMetadata
 
 > Task :app:stripDebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
@@ -164,25 +103,50 @@ w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/co
 > Task :app:assembleDebug
 > Task :app:createDebugApkListingFileRedirect
 
-BUILD SUCCESSFUL in 18s
+BUILD SUCCESSFUL in 21s
 40 actionable tasks: 40 executed
 Configuration cache entry stored.
 ```
 
-## Confirmações
+### `./gradlew assembleDebugAndroidTest`
 
-- `git diff --check`: limpo.
-- Nenhum arquivo `.xls` aparece no `git status`.
-- `ScaleWorkbookParser.kt`, `PlantaoWorkbookParser.kt`, `ScaleParseResult.kt`, `ShiftDay.kt`, `ShiftType.kt`, `PlantaoShift.kt`, `ScheduleModels.kt` e `ScheduleEnums.kt` não foram alterados.
-- Nenhum mapper/repositório Firestore foi criado ou alterado nesta fase.
-- Nenhum dado foi gravado no Firebase/Firestore.
-- Nenhuma UI, `CalendarScreen`, `PlantaoScreen`, Dropbox, OneDrive, atualização do app, Gradle, Hilt, Room, Retrofit ou WorkManager foi alterado.
-- `versionCode` e `versionName` permanecem inalterados: `versionCode = 21`, `versionName = "1.13.1"`.
-- Arquivos de código permanentes criados: somente os 4 arquivos em `data/schedule/importer/`.
-- Além dos 4 arquivos de código, este relatório `docs/ai-workflow/CODEX_RESULT.md` foi atualizado conforme exigido pela entrega.
+Resultado: não chegou a compilar por bloqueio ambiental do sandbox ao abrir lock/socket do Gradle. Não foi executado `connectedAndroidTest` nem houve interação com emulador/dispositivo.
 
-## Observações
+Saída do comando pedido:
 
-- O plantão real validado cobre `2026-06-25` a `2026-07-26`, enquanto a escala cobre `2026-06-26` a `2026-07-25`. O parser aceitou os dados sem warnings/errors; fica registrado só como diferença de intervalo entre os fixtures.
-- O XML do teste temporário também registrou no `system-err`: `ERROR StatusLogger Log4j2 could not find a logging implementation...`; isso veio da pilha de teste/Apache POI e não falhou a execução.
-- Já havia alterações pré-existentes em `docs/ai-workflow/NEXT_CODEX_PROMPT.md` e a pasta não rastreada `referencias/claude/escala-soc/build/`; não foram tocadas nesta fase.
+```text
+Exception in thread "main" java.io.FileNotFoundException: /home/lvergani/.gradle/wrapper/dists/gradle-9.4.1-bin/arn2x92ynaizyzdaamcbpbhtj/gradle-9.4.1-bin.zip.lck (Read-only file system)
+	at java.base/java.io.RandomAccessFile.open0(Native Method)
+	at java.base/java.io.RandomAccessFile.open(RandomAccessFile.java:356)
+	at java.base/java.io.RandomAccessFile.<init>(RandomAccessFile.java:273)
+	at java.base/java.io.RandomAccessFile.<init>(RandomAccessFile.java:223)
+	at org.gradle.wrapper.GradleWrapperMain.main(SourceFile:67)
+```
+
+Tentativa com `GRADLE_USER_HOME` apontando para cache local gravável do projeto:
+
+```text
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Gradle could not start your build.
+> Could not create service of type FileLockContentionHandler using BasicGlobalScopeServices.createFileLockContentionHandler().
+   > Could not determine a usable wildcard IP for this machine.
+```
+
+Confirmação adicional do ambiente: uma chamada JShell simples também falhou ao tentar abrir socket local com `java.net.SocketException: Operation not permitted`.
+
+### `git diff --check`
+
+Resultado: limpo, sem saída.
+
+## Versão e fixtures
+
+- `versionCode` permanece `21`.
+- `versionName` permanece `1.13.1`.
+- `version.json` não existe neste workspace e não foi criado/alterado.
+- `git status` não mostra nenhum arquivo `.xls` ou `.xlsx`.
+
+## Dúvidas/bloqueios
+
+Único bloqueio: `./gradlew assembleDebugAndroidTest` não pôde ser concluído neste sandbox por restrição de escrita em `~/.gradle` e, ao mover o cache para área gravável, por bloqueio de sockets locais usados pelo Gradle para o `FileLockContentionHandler`. A implementação e o teste instrumentado foram entregues, mas a compilação do androidTest precisa ser reexecutada fora deste sandbox/restrição.
