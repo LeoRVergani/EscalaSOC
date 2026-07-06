@@ -108,7 +108,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun SettingsScreen(
     onOpenPlantao: () -> Unit = {},
-    onOpenSwap: () -> Unit = {}
+    onOpenSwap: () -> Unit = {},
+    onOpenFirebaseImport: () -> Unit = {}
 ) {
     val result = ScaleSession.lastParseResult
     val context = LocalContext.current
@@ -177,7 +178,7 @@ fun SettingsScreen(
         }
 
 
-        AdminScaleCard()
+        AdminScaleCard(onOpenFirebaseImport = onOpenFirebaseImport)
         UserMicrosoftAccountCard()
         if (BuildConfig.DEBUG) {
             DemoModeCard()
@@ -430,7 +431,7 @@ private fun String.normalizedIdentity(): String {
 }
 
 @Composable
-private fun AdminScaleCard() {
+private fun AdminScaleCard(onOpenFirebaseImport: () -> Unit) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -524,6 +525,10 @@ private fun AdminScaleCard() {
             if (lastPublication.isNotBlank()) Text("Última publicação Dropbox: $lastPublication", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             if (lastDropboxEvent.isNotBlank()) Text("Último evento Dropbox: $lastDropboxEvent", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             if (message.isNotBlank()) Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+
+            TextButton(onClick = onOpenFirebaseImport) {
+                Text("Importação Firebase", color = SocPrimary)
+            }
 
             TextButton(onClick = {
                 if (activity == null) {

@@ -41,6 +41,7 @@ import br.com.leorvergani.escalasoc.ui.alerts.AlertsScreen
 import br.com.leorvergani.escalasoc.ui.calendar.CalendarScreen
 import br.com.leorvergani.escalasoc.ui.home.TodayScreen
 import br.com.leorvergani.escalasoc.ui.plantao.PlantaoScreen
+import br.com.leorvergani.escalasoc.ui.settings.FirebaseImportScreen
 import br.com.leorvergani.escalasoc.ui.settings.ImportScaleScreen
 import br.com.leorvergani.escalasoc.ui.settings.SettingsScreen
 import br.com.leorvergani.escalasoc.ui.swap.ShiftSwapScreen
@@ -63,6 +64,7 @@ fun EscalaSocApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var plantaoOpen by remember { mutableStateOf(false) }
     var swapOpen by remember { mutableStateOf(false) }
+    var firebaseImportOpen by remember { mutableStateOf(false) }
     val tabs = listOf(
         NavTab("Hoje", Icons.Outlined.Home, Icons.Filled.Home),
         NavTab("Escala", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
@@ -91,6 +93,7 @@ fun EscalaSocApp() {
                                 selectedTab = index
                                 plantaoOpen = false
                                 swapOpen = false
+                                firebaseImportOpen = false
                             },
                             icon = {
                                 Box(
@@ -133,6 +136,8 @@ fun EscalaSocApp() {
                 PlantaoScreen(onBack = { plantaoOpen = false })
             } else if (swapOpen) {
                 ShiftSwapScreen(onBack = { swapOpen = false })
+            } else if (firebaseImportOpen) {
+                FirebaseImportScreen(onBack = { firebaseImportOpen = false })
             } else {
                 when (selectedTab) {
                     0 -> TodayScreen(onImportClick = { selectedTab = 2 }, onOpenPlantao = {
@@ -159,6 +164,11 @@ fun EscalaSocApp() {
                         onOpenSwap = {
                             plantaoOpen = false
                             swapOpen = true
+                        },
+                        onOpenFirebaseImport = {
+                            plantaoOpen = false
+                            swapOpen = false
+                            firebaseImportOpen = true
                         }
                     )
                 }

@@ -1,10 +1,10 @@
 # Próximo prompt para o Codex
 
-- Fase: FASE 7d-2 — Gravar preview de importação no Firestore (rascunho, sem publicar)
+- Fase: FASE 7e-1 — Tela ADM "Importação Firebase" (preview/rascunho, sem publicar)
 - Gerado em: 2026-07-06
 - Gerado por: Claude (arquiteto/revisor do MODO MAESTRO AUTOMÁTICO)
 - Branch esperada: `feature/troca-escala-microsoft-firebase`
-- Motivação: FASE 7d-1 já converte planilha em `ScheduleImportPreview`/`OnCallImportPreview` em memória. Esta fase cria a camada que grava esse preview no Firestore como rascunho (`active = false`, nada publicado), reaproveitando os repositórios da FASE 7c e criando os dois que faltam (`source_files`, `import_jobs`). A validação com escrita real no Firestore (emulador Android + teste instrumentado) será feita por Claude depois desta entrega, não pelo Codex nesta execução — ver seção "O que NÃO fazer nesta execução" abaixo.
+- Motivação: as fases 7d-1 (converter planilha em preview em memória) e 7d-2 (gravar preview no Firestore como rascunho) já existem e foram validadas com escrita real no Firestore. Esta fase cria a primeira superfície de UI para acionar esse fluxo manualmente — visível só para ADM, sem publicar nada, sem o app comum ler Firebase ainda.
 
 Depois de executar, escreva o resultado em `docs/ai-workflow/CODEX_RESULT.md`.
 
@@ -17,160 +17,101 @@ Antes de alterar qualquer arquivo, leia por completo:
 - `docs/spec/01-REGRAS-DO-PROJETO.md`
 - `docs/spec/20-ESCALA-FIREBASE-MIGRACAO.md`
 - `docs/spec/21-ESCALA-JORNADAS-PLANTOES-DASHBOARD.md`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleModels.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleEnums.kt`
-- todo o conteúdo de `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/` (FASE 7d-1: `ScheduleImportPreview.kt`, `ScheduleImportConverter.kt`, `OnCallImportConverter.kt`, `LocalFixtureImportPreview.kt`)
-- os repositórios da FASE 7c, para copiar exatamente o mesmo estilo:
-  - `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/MemberRepository.kt` / `FirestoreMemberRepository.kt` / `MemberFirestoreMapper.kt`
-  - `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleRepository.kt` / `FirestoreScheduleRepository.kt` / `ScheduleFirestoreMapper.kt`
-  - `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/OnCallRepository.kt` / `FirestoreOnCallRepository.kt` / `OnCallFirestoreMapper.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportPreview.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportConverter.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/OnCallImportConverter.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportPreviewWriter.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ImportJobRepository.kt` e `FirestoreImportJobRepository.kt`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ScheduleModels.kt` e `ScheduleEnums.kt` (não alterar, só ler `ImportJob`/`ImportJobStatus`)
+- `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/SettingsScreen.kt` **inteiro** — em especial a composable privada `AdminScaleCard()` (o cartão ADM existente, onde a entrada da nova tela deve ser adicionada) e como `ShiftSwapEntryCard(onOpenSwap = onOpenSwap)` recebe um callback de navegação
+- `app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/ImportScaleScreen.kt` **inteiro** — é o template a copiar para o picker de arquivo, `FileImportRepository`/`ImportResult` e o enum `LocalImportState { Idle, Loading, Success, Error }`
+- `app/src/main/java/br/com/leorvergani/escalasoc/ui/navigation/EscalaSocApp.kt` **inteiro** — não há `NavController`; navegação é `var xOpen by remember { mutableStateOf(false) }` + `else if (xOpen) { XScreen(onBack = { xOpen = false }) }`, igual ao já feito para `PlantaoScreen`/`ShiftSwapScreen`
+- `app/src/main/java/br/com/leorvergani/escalasoc/data/admin/AdminConfig.kt` e `AdminStateStorage.kt`
 
-Objetivo: criar os repositórios Firestore que faltam (`source_files`, `import_jobs`) e um coordenador (`ScheduleImportPreviewWriter`) que grava um `ScheduleImportPreview`/`OnCallImportPreview` no Firestore como rascunho — sempre `active = false`, nunca publicado, nunca sobrescrevendo um período já ativo.
+## Contexto importante (não redescobrir, usar como está)
 
-## O que NÃO fazer nesta execução
+- **Não existe `NavController`** neste app. Todas as telas fora da bottom navigation abrem via uma flag booleana em `EscalaSocApp()` mais um callback passado para dentro de `SettingsScreen`, exatamente como `onOpenSwap`/`onOpenPlantao` já fazem.
+- **Gate de ADM já existe** em `AdminScaleCard()` dentro de `SettingsScreen.kt`: usa `AdminStateStorage(context)` para ler/observar `state.adminEmail`; `authorized = adminEmail.isNotBlank()`. O login ADM (`MicrosoftAuthManager(activity).adminSignIn()`) já valida contra `AdminConfig.ALLOWED_ADMIN_EMAILS` antes de gravar `adminEmail`. **Não recriar esse login** — a nova tela só precisa aparecer dentro do bloco já `authorized` desse cartão.
+- **Picker de arquivo**: `ImportScaleScreen.kt` já tem o padrão pronto — `rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())`, `context.contentResolver.takePersistableUriPermission(...)`, e depois `FileImportRepository(context.applicationContext).importLocalFile(uri)` retornando `ImportResult.Success(file: ImportedFile)` (com `file.cachePath`, `file.fileName`, `file.extension`) ou `ImportResult.Failure`. Copiar esse padrão, não reinventar.
+- **Time**: usar constantes fixas `teamId = "soc"`, `teamName = "SOC"` nesta fase — não existe seletor de time ainda, mesma convenção já usada em outros lugares do app (ex. fallback do `RequestSwapDialog`).
 
-- não tentar rodar `connectedAndroidTest` nem interagir com emulador/dispositivo — não há garantia de emulador disponível neste ambiente de execução; a validação com escrita real no Firestore fica para uma etapa posterior, feita por Claude num emulador já preparado;
-- não apagar nenhum arquivo de teste que você criar nesta fase (diferente da FASE 7d-1) — o teste instrumentado desta fase é entregue, não descartado, porque será executado depois;
-- não alterar `CalendarScreen`, `PlantaoScreen`, o parser, Dropbox/OneDrive/update, nem os repositórios/mapper da FASE 7c;
-- não criar UI, dashboard, Cloud Functions ou `firestore.rules`;
-- não alterar `versionCode`/`versionName`, não gerar APK, não atualizar `version.json`.
+## Objetivo
 
-## Escopo desta fase
+Criar uma tela nova, `FirebaseImportScreen`, acessível só por ADM, que:
+1. permite escolher um arquivo XLS de escala, gerar `ScheduleImportPreview` (via `ScheduleImportConverter`) e gravá-lo no Firestore como rascunho (via `ScheduleImportPreviewWriter.saveSchedulePreview`);
+2. permite escolher um arquivo XLS de plantão, gerar `OnCallImportPreview` (via `OnCallImportConverter`) e gravá-lo como rascunho (via `saveOnCallPreview`);
+3. mostra o resultado de cada gravação: nome/período do `SchedulePeriod`/`OnCallPeriod`, quantidade de membros (só na escala), quantidade de assignments, warnings, errors, `status` do `ImportJob` retornado, e uma confirmação textual explícita de que o período ficou `active = false` (rascunho, não publicado);
+4. lista os últimos `import_jobs` do time `"soc"` (via `FirestoreImportJobRepository().listImportJobs("soc")`), com `importType`, `status`, `createdAssignmentsCount` e `startedAt`, carregada ao abrir a tela e recarregada depois de cada gravação bem-sucedida.
 
-### 1. `SourceFileRepository.kt` + `FirestoreSourceFileRepository.kt` + `SourceFileFirestoreMapper.kt`
-
-Coleção `source_files`, documento por `sourceFileId`. Usa o modelo `SourceFileRecord` já existente (não alterar).
+## Arquivo novo: `ui/settings/FirebaseImportScreen.kt`
 
 ```kotlin
-interface SourceFileRepository {
-    fun newSourceFileId(): String
-    suspend fun listSourceFiles(teamId: String): Result<List<SourceFileRecord>>
-    suspend fun getSourceFileById(teamId: String, sourceFileId: String): Result<SourceFileRecord?>
-    suspend fun upsertSourceFile(record: SourceFileRecord): Result<Unit>
+@Composable
+fun FirebaseImportScreen(onBack: () -> Unit) {
+    // ScreenContainer/PremiumHeader com botão de voltar, mesmo padrão de PlantaoScreen/ShiftSwapScreen
 }
 ```
 
-`newSourceFileId()` **não é suspend** — é só `collection.document().id` (geração local do Firestore, sem round-trip de rede), igual ao que o próprio SDK já faz internamente. Implementar como método síncrono na implementação Firestore.
+Estrutura sugerida dentro da tela:
 
-### 2. `ImportJobRepository.kt` + `FirestoreImportJobRepository.kt` + `ImportJobFirestoreMapper.kt`
+- cabeçalho com título "Importação Firebase" e ação de voltar (`onBack`);
+- aviso textual fixo no topo: algo como "Ferramenta de teste ADM. Grava a escala/plantão como rascunho no Firestore (active = false). Não publica nem substitui a escala em uso." — deixar essa mensagem visível sempre, não é só um detalhe de log;
+- seção "Escala": botão "Selecionar planilha de escala (.xls)" (mesmo `scaleMimeTypes`/`OpenDocument` de `ImportScaleScreen.kt` — pode duplicar o array de mime types localmente neste arquivo, não precisa exportar o de `ImportScaleScreen.kt`), estado local (`enum class FirebaseImportState { Idle, Loading, Success, Error }`, declarado neste arquivo, não reaproveitar o `LocalImportState` privado de `ImportScaleScreen.kt`), e depois de processar mostra:
+  - nome do arquivo, período (`startDate`–`endDate`), `members.size`, `assignments.size`, `warnings` (cada um numa linha), `errors` (cada um numa linha, destacado com `AlertCritical`), `job.status`, e a linha fixa "Período gravado como rascunho (active = false)" quando o resultado for sucesso;
+  - em caso de `Result.failure` do writer (ex.: guarda de período ativo), mostrar a mensagem de erro em destaque, sem derrubar a tela;
+- seção "Plantão": mesmo padrão, para `.xls` de plantão, mostrando período, `assignments.size` (plantão não tem "membros" como conceito próprio nesta fase), warnings/errors, status do job, confirmação de rascunho;
+- seção "Últimas importações do time SOC": lista simples (`Column` com `Text` por item, sem necessidade de `LazyColumn` se a lista for curta) mostrando os `import_jobs` retornados por `listImportJobs("soc")`, mais recentes primeiro (o repositório já ordena por `startedAt` desc); mostrar algo como `"${job.importType} · ${job.status} · ${job.createdAssignmentsCount} assignments · ${job.startedAt}"`. Se a lista vier vazia ou a chamada falhar, mostrar uma mensagem simples, sem travar a tela.
 
-Coleção `import_jobs`, documento por `jobId`. Usa o modelo `ImportJob` já existente (não alterar).
+Fluxo de gravação (dentro de `rememberCoroutineScope().launch { withContext(Dispatchers.IO) { ... } }`, igual ao resto do app):
 
-```kotlin
-interface ImportJobRepository {
-    fun newImportJobId(): String
-    suspend fun listImportJobs(teamId: String): Result<List<ImportJob>>
-    suspend fun getImportJobById(teamId: String, jobId: String): Result<ImportJob?>
-    suspend fun upsertImportJob(job: ImportJob): Result<Unit>
-}
-```
+1. usuário seleciona arquivo → `state = Loading`;
+2. `FileImportRepository(context.applicationContext).importLocalFile(uri)` → em caso de `ImportResult.Failure`, `state = Error` com a mensagem;
+3. em caso de sucesso, montar `File(result.file.cachePath)` e chamar `ScheduleImportConverter().convert(file, result.file.fileName, result.file.extension, teamId = "soc", teamName = "SOC")` (ou `OnCallImportConverter().convert(...)` na seção de plantão);
+4. chamar `ScheduleImportPreviewWriter().saveSchedulePreview(preview, importedBy = adminEmail)` (ou `saveOnCallPreview`), onde `adminEmail` vem de `AdminStateStorage(context).adminEmail` (ler o mesmo jeito que `AdminScaleCard` já lê);
+5. guardar o preview + o `Result<ImportJob>` em estado local para renderizar o resumo (`state = Success` ou `Error` dependendo do resultado do `Result`, não do processo de conversão em si);
+6. recarregar a lista de `import_jobs`.
 
-Mesmo padrão de `newSourceFileId()` para `newImportJobId()`.
+## Entrada na tela: dentro de `AdminScaleCard()` em `SettingsScreen.kt`
 
-Mappers dos dois: mesmo padrão defensivo de `MemberFirestoreMapper.kt`/`ScheduleFirestoreMapper.kt` (helpers privados duplicados no arquivo — `string`, `boolean`, `stringList`, `enum<T>`, `timestamp`/`toTimestamp`, `int` para `createdAssignmentsCount`). `errors`/`warnings` são `List<String>`, podem ser listas vazias.
-
-### 3. `ScheduleImportPreviewWriter.kt`
-
-Novo arquivo em `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/` (mesmo pacote da FASE 7d-1, já que consome os previews de lá).
-
-```kotlin
-class ScheduleImportPreviewWriter(
-    private val sourceFileRepository: SourceFileRepository = FirestoreSourceFileRepository(),
-    private val importJobRepository: ImportJobRepository = FirestoreImportJobRepository(),
-    private val memberRepository: MemberRepository = FirestoreMemberRepository(),
-    private val scheduleRepository: ScheduleRepository = FirestoreScheduleRepository(),
-    private val onCallRepository: OnCallRepository = FirestoreOnCallRepository()
-) {
-    suspend fun saveSchedulePreview(
-        preview: ScheduleImportPreview,
-        importedBy: String?
-    ): Result<ImportJob> { /* ver regras abaixo */ }
-
-    suspend fun saveOnCallPreview(
-        preview: OnCallImportPreview,
-        importedBy: String?
-    ): Result<ImportJob> { /* ver regras abaixo */ }
-}
-```
-
-#### `saveSchedulePreview`
-
-1. Se `preview.period == null`, retornar `Result.failure` com mensagem clara (ex.: "Preview de escala sem período, nada a gravar.") — não gravar nada.
-2. **Guarda obrigatória contra sobrescrever período ativo**: buscar `scheduleRepository.listSchedulePeriods(preview.teamId)`; se já existir um `SchedulePeriod` com o mesmo `periodId` do preview e `active == true`, retornar `Result.failure` com mensagem clara (ex.: "Já existe um período ativo com este id; importação abortada para não substituir a escala publicada.") — **não gravar nada**, nem o `source_files`/`import_jobs`.
-3. Gerar `sourceFileId = sourceFileRepository.newSourceFileId()`. Criar `SourceFileRecord(fileType = SourceFileType.SCALE, status = ImportJobStatus.PREVIEW_READY, teamId = preview.teamId, fileName = preview.sourceFileName, storagePath = null, importedAt = Instant.now(), importedBy = importedBy, parserVersion = null, checksum = null, errors = preview.errors, warnings = preview.warnings, createdAt/updatedAt = mesmo instante)`. Gravar com `sourceFileRepository.upsertSourceFile(...)`.
-4. Gerar `jobId = importJobRepository.newImportJobId()`. Criar `ImportJob(importType = SourceFileType.SCALE, status = ImportJobStatus.PENDING, sourceFileId = sourceFileId, startedAt = Instant.now(), finishedAt = null, warnings = preview.warnings, errors = preview.errors, createdAssignmentsCount = preview.assignments.size, createdBy = importedBy, createdAt/updatedAt = mesmo instante)`. Gravar com `importJobRepository.upsertImportJob(...)`.
-5. A partir daqui, envolver o restante em `try/catch`: se qualquer gravação falhar, atualizar o `ImportJob` para `status = ImportJobStatus.FAILED`, `finishedAt = Instant.now()`, `errors = errors + mensagem da exceção`, gravar essa versão do job (best-effort, ignorar falha dessa gravação de status) e retornar `Result.failure` com a exceção original.
-6. Gravar `preview.period.copy(sourceFileId = sourceFileId)` com `scheduleRepository.upsertSchedulePeriod(...)` — **sempre `active = false`, `publishedAt = null`, `publishedBy = null`** (o preview já vem assim da FASE 7d-1; não alterar esses três campos para outra coisa).
-7. Gravar cada `Member` de `preview.members` com `memberRepository.upsertMember(...)` — como o `memberId` é determinístico (mesma função da FASE 7d-1), reimportar o mesmo mês só atualiza os membros já existentes, nunca apaga outros membros do time que não estejam nesta planilha.
-8. Gravar cada `ScheduleAssignment` de `preview.assignments`, com `sourceFileId` preenchido (`assignment.copy(sourceFileId = sourceFileId)`), via `scheduleRepository.upsertScheduleAssignment(...)`.
-9. Atualizar o `ImportJob` para `status = ImportJobStatus.PREVIEW_READY`, `finishedAt = Instant.now()`, gravar, e retornar `Result.success(job atualizado)`.
-
-#### `saveOnCallPreview`
-
-Mesma lógica, adaptada:
-
-1. Se `preview.period == null`, `Result.failure`.
-2. Mesma guarda contra período ativo, usando `onCallRepository.listOnCallPeriods(preview.teamId)` e comparando `periodId`.
-3. `SourceFileRecord` com `fileType = SourceFileType.ON_CALL`.
-4. `ImportJob` com `importType = SourceFileType.ON_CALL`, `createdAssignmentsCount = preview.assignments.size`.
-5. Mesmo tratamento de falha (`FAILED` + mensagem) que no fluxo de escala.
-6. Gravar `preview.period.copy(sourceFileId = sourceFileId)` via `onCallRepository.upsertOnCallPeriod(...)` — `active = false`, `publishedAt = null`, `publishedBy = null`.
-7. Gravar cada `OnCallAssignment` de `preview.assignments` com `sourceFileId` preenchido **e `active = false`** (mesmo que o modelo tenha `active = true` como default — nesta fase de rascunho, nenhum registro de plantão deve aparecer como "ativo" antes de qualquer publicação futura), via `onCallRepository.upsertOnCallAssignment(...)`.
-8. Atualizar `ImportJob` para `PREVIEW_READY` + `finishedAt`, retornar `Result.success`.
-
-## Teste instrumentado (entregar, não apagar)
-
-Criar `app/src/androidTest/java/br/com/leorvergani/escalasoc/data/schedule/importer/SchedulePreviewWriterInstrumentedSmokeTest.kt`:
-
-- lê os fixtures a partir do armazenamento do dispositivo/emulador, não do host: `File("/sdcard/Download/Escala-SOC-Controle-Julho.xls")` e `File("/sdcard/Download/Relatorio-PlantaoCOSI.xls")` (esses arquivos serão colocados lá manualmente via `adb push` antes da execução — não é responsabilidade deste teste nem desta fase);
-- usa `org.junit.Assume.assumeTrue(file.exists())` para os dois arquivos, pulando graciosamente se não existirem nesta execução;
-- usa `runBlocking` (ou `runTest`, o que já estiver disponível) para chamar `buildLocalFixturePreview(scaleFile, plantaoFile, teamId = "soc", teamName = "SOC")`;
-- chama `ScheduleImportPreviewWriter().saveSchedulePreview(preview.schedule, importedBy = "smoke-test@local")` e `saveOnCallPreview(preview.onCall, importedBy = "smoke-test@local")`;
-- usa `Log.i("SchedulePreviewWriterSmoke", ...)` (tag fixo) para logar: `job.status`, `job.createdAssignmentsCount`, contagem de `preview.schedule.members`/`preview.schedule.assignments`/`preview.onCall.assignments`, e qualquer erro;
-- faz asserções simples (`assertEquals(ImportJobStatus.PREVIEW_READY, job.getOrThrow().status)`) para os dois `Result`, sem travar se um dos dois falhar por já existir período ativo (nesse caso o teste deve reportar isso no log, não necessariamente falhar — decida com bom senso, mas não deixe uma `Exception` não tratada derrubar o teste sem log útil).
-
-Este teste **não deve ser executado por você nesta fase** (nem `connectedAndroidTest`, nem qualquer tentativa de subir emulador) — só precisa compilar. Para confirmar que compila, rodar `./gradlew assembleDebugAndroidTest` (não `connectedAndroidTest`).
+- adicionar um novo parâmetro `onOpenFirebaseImport: () -> Unit` em `AdminScaleCard(...)` (hoje provavelmente sem parâmetros ou só com os que já existem — ler a assinatura atual antes de mudar);
+- dentro do bloco já `authorized` desse cartão (onde hoje aparecem as ações de OneDrive ADM), adicionar mais um `TextButton("Importação Firebase") { onOpenFirebaseImport() }` — não duplicar o gate de autorização, só adicionar mais uma ação dentro do que já existe;
+- propagar isso para `SettingsScreen(onOpenPlantao, onOpenSwap, onOpenFirebaseImport)` (novo parâmetro), repassando para a chamada de `AdminScaleCard(...)` dentro de `SettingsScreen`;
+- em `EscalaSocApp.kt`: adicionar `var firebaseImportOpen by remember { mutableStateOf(false) }`, um novo ramo `else if (firebaseImportOpen) { FirebaseImportScreen(onBack = { firebaseImportOpen = false }) }` (seguindo exatamente o padrão de `plantaoOpen`/`swapOpen`), e no `when (selectedTab)` passar `onOpenFirebaseImport = { firebaseImportOpen = true }` para a chamada de `SettingsScreen(...)`.
 
 ## Regras obrigatórias
 
-- não alterar `data/schedule/ScheduleModels.kt`, `ScheduleEnums.kt`, nem os repositórios/mapper da FASE 7c (`MemberRepository`/`FirestoreMemberRepository`/`MemberFirestoreMapper`, `ScheduleRepository`/`FirestoreScheduleRepository`/`ScheduleFirestoreMapper`, `OnCallRepository`/`FirestoreOnCallRepository`/`OnCallFirestoreMapper`) nem os arquivos da FASE 7d-1 (`data/schedule/importer/Schedule*.kt`, `OnCallImportConverter.kt`, `LocalFixtureImportPreview.kt`);
+- não publicar período automaticamente — o preview grava exatamente como a FASE 7d-2 já faz (`active = false`, `publishedAt = null`); a tela **não deve conter nenhum botão de "publicar" ou "ativar"**, só importar/gravar como rascunho;
+- não fazer `CalendarScreen` nem `PlantaoScreen` lerem Firebase — não tocar nesses dois arquivos;
 - não alterar o parser (`data/parser/`);
-- não alterar `CalendarScreen`, `PlantaoScreen`;
 - não alterar Dropbox, OneDrive ou atualização do app;
+- não alterar `ScheduleImportConverter.kt`, `OnCallImportConverter.kt`, `ScheduleImportPreviewWriter.kt`, nem qualquer repositório/mapper de `data/schedule/` — só consumir;
+- não criar dashboard web, Cloud Functions ou `firestore.rules`;
+- não usar Hilt, Room, Retrofit ou WorkManager; não criar ViewModel — `remember`/`mutableStateOf`/`rememberCoroutineScope` bastam, mesmo padrão do resto do app;
 - não mexer nos arquivos `.xls` de fixture, não commitá-los;
-- não usar Hilt, Room, Retrofit ou WorkManager;
-- não criar UI, dashboard, Cloud Functions, `firestore.rules`;
-- não alterar `versionCode`/`versionName`; não copiar APK; não atualizar `version.json`;
-- `active`/`publishedAt`/`publishedBy` de `SchedulePeriod`/`OnCallPeriod` gravados sempre como rascunho (`false`/`null`/`null`) nesta fase — nunca publicar automaticamente;
-- nunca sobrescrever um período (`SchedulePeriod`/`OnCallPeriod`) que já esteja `active == true` no Firestore — abortar com `Result.failure` nesse caso, conforme descrito acima;
-- nunca apagar/limpar coleções — só `upsert` (`set`) documento a documento pelos ids determinísticos já existentes.
+- a tela não pode aparecer para usuário comum nem na bottom navigation — só dentro do cartão ADM já autorizado.
 
-Arquivos que você PODE criar:
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/SourceFileRepository.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/FirestoreSourceFileRepository.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/SourceFileFirestoreMapper.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ImportJobRepository.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/FirestoreImportJobRepository.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/ImportJobFirestoreMapper.kt`
-- `app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/importer/ScheduleImportPreviewWriter.kt`
-- `app/src/androidTest/java/br/com/leorvergani/escalasoc/data/schedule/importer/SchedulePreviewWriterInstrumentedSmokeTest.kt`
+## Versionamento
 
-Nenhum outro arquivo do projeto deve ser modificado.
+Esta fase adiciona uma tela nova (funcionalidade nova, ADM-only, sem quebrar fluxo existente) — conforme `docs/spec/09-RELEASE-E-VERSIONAMENTO.md`, é MINOR:
+- em `app/build.gradle.kts`: `versionCode` de `21` para `22`; `versionName` de `"1.13.1"` para `"1.14.0"`;
+- rodar `./gradlew clean assembleDebug`;
+- **não** copiar APK para a pasta do Dropbox, **não** atualizar `version.json` — isso só acontece se o usuário pedir explicitamente depois.
 
-## Validação de build
+## Validação obrigatória
 
 - rodar `./gradlew clean assembleDebug` — precisa passar;
-- rodar `./gradlew assembleDebugAndroidTest` — precisa compilar (não precisa executar em dispositivo);
 - `git diff --check` limpo;
-- `git status` não deve mostrar nenhum arquivo `.xls`.
+- `git status` não deve mostrar nenhum arquivo `.xls`;
+- este teste de UI (seleção de arquivo real, toques na tela) **não deve ser executado por você nesta fase** — não há garantia de emulador disponível; a validação manual no emulador (import real dos dois fixtures, conferir contagens na tela e no Firestore) será feita por Claude depois desta entrega.
 
 ## Entrega final obrigatória (escreva isso em `docs/ai-workflow/CODEX_RESULT.md`)
 
-- listar os 8 arquivos criados e um resumo do que cada um faz;
-- confirmar que nenhum arquivo da FASE 7c/7d-1 foi alterado;
-- confirmar a guarda contra sobrescrever período ativo (onde está implementada, em que método);
-- confirmar que `active`/`publishedAt`/`publishedBy` sempre saem como rascunho nesta camada;
-- colar a saída do `./gradlew clean assembleDebug` e do `./gradlew assembleDebugAndroidTest`;
-- confirmar que `versionCode`/`versionName` não mudaram e que nenhum `.xls` foi commitado;
+- listar todos os arquivos criados/alterados (esperado: `FirebaseImportScreen.kt` novo; `SettingsScreen.kt` e `EscalaSocApp.kt` alterados);
+- confirmar que nenhum arquivo de `data/schedule/` foi alterado, só consumido;
+- confirmar que a tela não publica nem ativa nenhum período;
+- confirmar que `CalendarScreen`/`PlantaoScreen`/parser/Dropbox/OneDrive/update não foram tocados;
+- confirmar `versionCode = 22` / `versionName = "1.14.0"`;
+- colar a saída final do `./gradlew clean assembleDebug`;
+- explicar como acessar a tela (caminho de navegação a partir de Perfil/Configurações);
 - informar qualquer dúvida/bloqueio.
 ```
