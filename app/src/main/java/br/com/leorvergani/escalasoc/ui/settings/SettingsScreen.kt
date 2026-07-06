@@ -364,8 +364,8 @@ private fun UserMicrosoftAccountCard() {
                         val loginResult = withContext(Dispatchers.IO) {
                             runCatching {
                                 val auth = MicrosoftAuthManager(activity)
-                                val account = auth.signIn()
-                                val token = auth.accessToken()
+                                val account = auth.identitySignIn()
+                                val token = auth.getGraphAccessTokenForCurrentAccount(MicrosoftAuthManager.IdentityScopes)
                                 val graphAccount = runCatching { MicrosoftGraphClient().me(token) }.getOrNull()
                                 val email = (graphAccount?.username ?: account.username).orEmpty().trim().lowercase()
                                 val displayName = (graphAccount?.displayName ?: account.displayName).orEmpty().trim()

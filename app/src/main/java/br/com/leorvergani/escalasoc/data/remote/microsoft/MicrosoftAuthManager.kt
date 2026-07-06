@@ -44,6 +44,8 @@ class MicrosoftAuthManager(private val activity: Activity) {
 
     suspend fun signIn(): MicrosoftAccountInfo = signIn(DefaultScopes)
 
+    suspend fun identitySignIn(): MicrosoftAccountInfo = signIn(IdentityScopes)
+
     suspend fun adminSignIn(): MicrosoftAccountInfo = signIn(AdminScopes)
 
     private suspend fun signIn(scopes: Array<String>): MicrosoftAccountInfo {
@@ -200,6 +202,7 @@ class MicrosoftAuthManager(private val activity: Activity) {
     companion object {
         const val NotConnectedMessage = "Conta Microsoft não conectada. Toque em Conectar Microsoft."
         val DefaultScopes = arrayOf("User.Read", "Files.Read.All", "Sites.Read.All")
+        val IdentityScopes = arrayOf("User.Read")
         val AdminScopes = arrayOf("User.Read", "Files.Read")
     }
 }
