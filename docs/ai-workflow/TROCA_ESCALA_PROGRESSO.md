@@ -288,6 +288,22 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 6c-2 — correção (e-mails dos perfis demo não batiam com a derivação de colega)
+
+- Data/hora: 2026-07-05 23:10
+- Fase: FASE 6c-2 — correção pós-commit
+- **Bug relatado pelo usuário testando em dois celulares reais**: Técnico A solicitou troca escolhendo o colega `testesoc.b`; no aparelho do Técnico B, a solicitação nunca apareceu em "Recebidos".
+- Causa raiz: `RequestSwapDialog.kt` (FASE 5) deriva o e-mail do destinatário juntando o `scaleName` do colega escolhido com o domínio de quem está logado (`testesoc.b` + `@ici.tec.br` = `testesoc.b@ici.tec.br`). Mas `DemoUser.TARGET.email` estava gravado como `teste.soc2@ici.tec.br` — um valor desatualizado, de antes do usuário ter definido os e-mails oficiais dos perfis demo (mensagem "Ajuste importante no Modo Demo") como `testesoc.a@ici.tec.br`/`testesoc.b@ici.tec.br`, batendo com o `scaleName`. **Esse foi um erro de Claude ao escrever o prompt da FASE 6c-2** — usou por engano o e-mail antigo em vez de reler a especificação mais recente do usuário.
+- Correção: `DemoAccounts.kt` — `DemoUser.REQUESTER.email` → `"testesoc.a@ici.tec.br"`, `DemoUser.TARGET.email` → `"testesoc.b@ici.tec.br"` (`APPROVER.email` não mudou, já estava certo). Aplicada via Codex (correção pontual), revisada por Claude.
+- **Teste de ponta a ponta que reproduziu e depois confirmou a correção, no emulador**: login como Teste SOC A (e-mail novo confirmado: `testesoc.a@ici.tec.br`) → Escala, dia 06/07 → Solicitar troca com `testesoc.b` → "Solicitação enviada." → sair → login como Teste SOC B (`testesoc.b@ici.tec.br`) → "Trocas de escala" → **a solicitação apareceu em Recebidos**, com Aceitar/Recusar. Confirma a correção do exato cenário relatado pelo usuário.
+- Observação: apareceram também na lista outras solicitações mais antigas (inclusive uma com status "Cancelada"), provavelmente das tentativas do próprio usuário nos dois celulares antes da correção — ficaram "invisíveis" para Teste SOC B até agora porque o e-mail de sessão dele não batia com o `targetEmail` gravado; com a correção, passaram a aparecer. Isso é esperado e não é um problema novo.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL**.
+- `versionCode` 18 → 19, `versionName` 1.12.0 → 1.12.1 (PATCH — correção de bug).
+- Commit gerado: ver commit seguinte a este log (`fix(swap): corrigir e-mails dos perfis demo`).
+- **Publicação**: a pedido explícito do usuário, este build foi publicado no canal oficial de atualização (`dropbox_update_scripts/EscalaSOC-latest.apk` + `version.json`), mesmo sendo um build `assembleDebug` com o card "Modo demo" visível — Claude avisou antes que isso expõe o Modo Demo a qualquer pessoa da equipe que atualizar o app, e o usuário confirmou que quer assim. Registrado aqui para rastreabilidade.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40

@@ -10,13 +10,13 @@ enum class DemoUser(
     val role: String
 ) {
     REQUESTER(
-        email = "teste.soc1@ici.tec.br",
+        email = "testesoc.a@ici.tec.br",
         displayName = "Teste SOC A",
         scaleName = "testesoc.a",
         role = "solicitante"
     ),
     TARGET(
-        email = "teste.soc2@ici.tec.br",
+        email = "testesoc.b@ici.tec.br",
         displayName = "Teste SOC B",
         scaleName = "testesoc.b",
         role = "destino"
