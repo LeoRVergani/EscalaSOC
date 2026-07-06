@@ -1,13 +1,28 @@
 Concluído.
 
-Alterei apenas:
-- [19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md)
-- [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md)
+Alterei apenas os dois `scaleName` em [DemoAccounts.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/demo/DemoAccounts.kt:12):
 
-A nova seção `Modo Demo completo (somente debug)` foi inserida antes de `## Fases relacionadas`, e a lista de fases foi atualizada conforme solicitado. Não alterei código, build files, versão, APK, nem rodei build. `git diff --check` passou limpo.
+- `REQUESTER.scaleName = "testesoc.a"`
+- `TARGET.scaleName = "testesoc.b"`
+- e-mails preservados exatamente como estavam.
 
-Também preservei os itens que já estavam fora do escopo antes da execução: `NEXT_CODEX_PROMPT.md` não rastreado e `referencias/claude/escala-soc/build/` não rastreado.
-onforme regra para alteração somente documental.
-- Arquivos tocados nesta execução: `docs/spec/19-TROCA-DE-ESCALA-TIMES-E-APROVADORES.md` e este relatório `docs/ai-workflow/CODEX_RESULT.md`.
+Também li `DemoScaleWorkbookGenerator.kt`, `DemoScaleLoader.kt` e `DemoPlantaoData.kt`; não havia literais duplicados `teste.soc1`/`teste.soc2`, então nenhum deles precisou de ajuste.
 
-Observação: antes da execução já havia itens não rastreados/modificados fora do escopo (`docs/ai-workflow/NEXT_CODEX_PROMPT.md`, `referencias/claude/escala-soc/build/` e `docs/ai-workflow/CODEX_RESULT.md` vazio/modificado). Eles foram preservados.
+Registrei a entrega em [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md:1), incluindo a saída final do build.
+
+Verificação: `./gradlew clean assembleDebug` passou com sucesso:
+
+```text
+BUILD SUCCESSFUL in 37s
+40 actionable tasks: 40 executed
+```
+
+Não fiz commit. Observação: o Git mostra `app/src/main/java/br/com/leorvergani/escalasoc/data/demo/` como diretório não rastreado; o arquivo editado está dentro dele.
+
+> Task :app:assembleDebug
+> Task :app:createDebugApkListingFileRedirect
+
+BUILD SUCCESSFUL in 37s
+40 actionable tasks: 40 executed
+Configuration cache entry stored.
+```

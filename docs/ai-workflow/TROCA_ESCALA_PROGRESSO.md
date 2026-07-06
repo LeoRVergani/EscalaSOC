@@ -230,6 +230,36 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 
 ---
 
+## FASE 6c-1 — Dados fake do Modo Demo (geradores, sem UI, sem Firestore)
+
+- Data/hora: 2026-07-05 21:40
+- Fase: FASE 6c-1 — Dados fake do Modo Demo (sub-fase de FASE 6c, dividida por Claude no mesmo padrão da FASE 3a/3b)
+- Objetivo: criar os geradores/loaders de dados fake (escala, plantão, time, contas) usados pelo Modo Demo, sem nenhuma UI e sem gravar nada no Firestore ainda.
+- Executor: Codex, via `docs/ai-workflow/scripts/run_codex_once.sh` (uma execução inicial + uma correção).
+- Arquivos criados (novo pacote `data/demo/`):
+  - `DemoAccounts.kt` — `enum DemoUser` (REQUESTER/TARGET/APPROVER, com `email`/`scaleName`/`role`) e `DemoTeam: TeamConfig` (`teamId = "soc-demo"`, conforme spec).
+  - `DemoScaleWorkbookGenerator.kt` — gera um `.xlsx` real (Apache POI) em `context.filesDir`, com as abas `Escala` e `Escalistas` reproduzindo exatamente o layout que `ScaleWorkbookParser`/`DayShiftsReader` esperam (30 dias a partir de hoje, casos obrigatórios: dia +1 com os dois trabalhando em turnos diferentes, Noite e Madrugada garantidos, folgas para ambos).
+  - `DemoScaleLoader.kt` — `loadDemoScale(context, selectedCollaborator)`: gera o arquivo, chama o `ScaleWorkbookParser` REAL (sem modificá-lo) e aplica o resultado via `ScaleSession.updateParseResult(...)` diretamente (sessão apenas, sem persistir em `ScalePreferences`/`ScaleLocalStorage` — simplificação intencional documentada).
+  - `DemoPlantaoData.kt` — `demoPlantaoData()`/`loadDemoPlantao(context)`: monta `PlantaoData` fake e salva via `PlantaoLocalStorage.save(...)` já existente.
+- **Bug encontrado e corrigido durante a revisão (não só leitura de código — teste manual real no emulador)**:
+  - `ScaleWorkbookParser.isValidCollaboratorName()` rejeita qualquer nome de colaborador com dígito. Os nomes fake originais (`teste.soc1`, `teste.soc2`) tinham dígito e eram silenciosamente filtrados da lista `collaborators`, fazendo `effectiveCollaborator` cair sempre para `"aprovador.soc"` (único nome sem dígito) — ou seja, carregar a escala demo do solicitante mostraria, na prática, a escala do aprovador.
+  - Confirmado empiricamente: instalei um botão de debug temporário (revertido depois, não commitado) que chamava `loadDemoScale(context, "teste.soc1")` e exibia o resultado — retornou `selectedCollaborator=aprovador.soc`, `collaborators=[aprovador.soc]`, confirmando o bug.
+  - Gerado prompt de correção para o Codex: trocar `scaleName` de `REQUESTER`/`TARGET` para `"testesoc.a"`/`"testesoc.b"` (sem dígito), mantendo os e-mails (`teste.soc1@ici.tec.br`/`teste.soc2@ici.tec.br`) inalterados. Codex aplicou a correção só em `DemoAccounts.kt`, sem tocar em mais nada.
+  - Reteste manual confirmou a correção: `selectedCollaborator=testesoc.a`, `collaborators=[testesoc.a, testesoc.b, aprovador.soc]`, `days=30`, `errors=[]`, `warnings=[]`.
+  - Teste adicional na tela Escala real: dia 06/07/2026 (offset +1) mostrou corretamente "Manhã, 07:00→13:00" para `testesoc.a`, e o card "Quem trabalha nesse dia" mostrou `testesoc.a (Você)` na Manhã e `testesoc.b` na Tarde — confirma que tanto o parser real quanto o `DayShiftsReader` real funcionam de ponta a ponta com os dados fake corrigidos.
+- Revisão Claude:
+  - `git status`/`git diff --stat` conferidos em cada rodada: só `data/demo/` (+ `CODEX_RESULT.md`) alterado, nenhum arquivo de parser/session/storage/team/swap/UI tocado;
+  - os 4 arquivos lidos por completo e conferidos linha a linha contra a especificação (layout de planilha, casos obrigatórios, uso correto de `ScaleSession.updateParseResult`/`PlantaoLocalStorage.save` sem tocar nos arquivos reais);
+  - `versionCode`/`versionName` confirmados inalterados (`18`/`1.12.0`);
+  - nenhum `Log.*`/`println` no pacote novo;
+  - `git diff --check` limpo em todas as rodadas.
+- Resultado do build: `./gradlew clean assembleDebug` — **BUILD SUCCESSFUL** em todas as rodadas (inicial, correção, e verificação final pós-reversão do botão de debug).
+- Problemas encontrados: 1 bug real (nomes fake incompatíveis com o parser), encontrado só porque foi testado manualmente no emulador em vez de confiar apenas na leitura de código — reforça a prática de testar fases que geram/consomem arquivos de dados de verdade.
+- Commit gerado: ver commit seguinte a este log (`feat(swap): fase 6c-1 - dados fake do modo demo`).
+- Próxima etapa: **FASE 6c-2 — Área de debug do Modo Demo** (botões para entrar como cada usuário fake, carregar escala/plantão demo, criar/atualizar time `soc-demo` no Firestore via `FirestoreTeamRepository`, e opcionalmente limpar solicitações demo restrito a `teamId == "soc-demo"`). Sem paradas obrigatórias adicionais.
+
+---
+
 ## FASE 0 — Auditoria
 
 - Data/hora: 2026-07-05 16:40
