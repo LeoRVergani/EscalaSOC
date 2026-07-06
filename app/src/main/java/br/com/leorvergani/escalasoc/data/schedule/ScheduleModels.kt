@@ -6,6 +6,19 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
+data class Member(
+    val memberId: String,
+    val teamId: String,
+    val displayName: String,
+    val scaleName: String,
+    val email: String? = null,
+    val active: Boolean = true,
+    val roles: List<String> = emptyList(),
+    val defaultWorkPatternId: String? = null,
+    val createdAt: Instant,
+    val updatedAt: Instant
+)
+
 data class WorkPattern(
     val patternId: String,
     val teamId: String,
