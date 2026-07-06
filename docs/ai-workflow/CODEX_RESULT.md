@@ -1,57 +1,102 @@
-Implementado e registrado em [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md).
+Concluído. Implementei a FASE 7e-2 e escrevi o relatório em [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md).
 
-Principais pontos:
-- Criado `ActiveScheduleGateway` para ler escala e plantão ativos do Firebase com fallback `null`.
-- `CalendarScreen` e `PlantaoScreen` agora priorizam dados Firebase em estado local, sem mexer em `ScaleSession` nem `PlantaoLocalStorage`.
-- Modo Demo pula completamente a leitura Firebase.
-- `MainActivity` restaura `UserSession` no `LaunchedEffect` existente.
-- Versão atualizada para `versionCode = 23` e `versionName = "1.15.0"`.
+Arquivos criados/alterados por esta fase:
+- [SchedulePublishService.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/schedule/SchedulePublishService.kt)
+- [FirebaseImportScreen.kt](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/ui/settings/FirebaseImportScreen.kt)
+- [app/build.gradle.kts](/home/lvergani/AndroidStudioProjects/EscalaSOC/app/build.gradle.kts)
+- [CODEX_RESULT.md](/home/lvergani/AndroidStudioProjects/EscalaSOC/docs/ai-workflow/CODEX_RESULT.md)
 
 Validações:
 - `./gradlew clean assembleDebug` passou.
 - `git diff --check` limpo.
-- `git status` não mostra `.xls`/`.xlsx` criado ou alterado.
+- `git status` sem `.xls`.
+- `versionCode = 24` / `versionName = "1.16.0"`.
 
-Observação: já havia alterações não relacionadas antes da execução em `docs/ai-workflow/NEXT_CODEX_PROMPT.md` e `referencias/claude/escala-soc/build/`; não mexi nelas.
-epository.kt`, `OnCallRepository.kt`, `FirestoreOnCallRepository.kt` e mappers/importadores das fases 7b-7e-1 não foram alterados.
-- `ScaleSession.kt`, `PlantaoLocalStorage.kt` e `ScaleSessionCoordinator.kt` não foram alterados.
-- Nenhum fluxo publica, ativa ou escreve períodos no Firebase; esta fase só lê documentos com `active = true`.
+Não alterei `ActiveScheduleGateway`, parsers/importadores, repositórios/mappers da fase 7c, Dropbox/OneDrive/update flow, nem copiei APK ou atualizei `version.json`.
 
-## Implementação
+Observação de workspace: já havia alterações pré-existentes em `docs/ai-workflow/NEXT_CODEX_PROMPT.md` e um diretório não rastreado em `referencias/claude/escala-soc/build/`; deixei ambos intactos.
+a `active = false` e `updatedAt`; não altera `publishedAt`, `publishedBy` nem o `ImportJob`.
+- A tela `FirebaseImportScreen` agora carrega `import_jobs`, `schedule_periods` e `oncall_periods`, correlaciona por `sourceFileId`, exibe `active` do período e mostra ações por item quando aplicável.
 
-- `ActiveScheduleGateway.loadActiveSchedule(...)` consome `ScheduleRepository.getActiveSchedulePeriod(teamId)` e `listScheduleAssignments(...)`, converte o colaborador identificado para `ScaleParseResult` e retorna `null` em qualquer falha/ausência de dados.
-- `ActiveScheduleGateway.loadActiveOnCall(...)` consome `OnCallRepository.getActiveOnCallPeriod(teamId)` e `listOnCallAssignments(...)`, converte todos os plantões do período ativo para `PlantaoData` e retorna `null` em qualquer falha/ausência de dados.
-- `CalendarScreen` mantém estado local `firebaseParseResult`; quando preenchido, ele tem prioridade sobre `ScaleSession.lastParseResult` apenas para renderização da aba Escala.
-- `PlantaoScreen` mantém estado local `firebasePlantaoData`; quando preenchido, ele tem prioridade sobre `PlantaoLocalStorage.load()` apenas em memória, sem persistir Firebase em disco.
-- `MainActivity` agora chama `UserSession.restore(UserSessionStorage(context.applicationContext))` no `LaunchedEffect(Unit)` existente, antes de `ScaleSessionCoordinator(context).loadPersistedScale()`.
+## Como publicar uma escala
 
-## Identidade do usuário
+1. ADM abre a tela "Importação Firebase".
+2. Importa uma planilha de escala, que continua sendo gravada como preview/rascunho (`active = false`).
+3. Na lista "Últimas importações do time SOC", localiza o item de escala com status `PREVIEW_READY`.
+4. Se houver período correlacionado e ele estiver `active = false`, toca em "Publicar escala".
+5. Confirma no diálogo "Publicar escala".
+6. A tela chama `SchedulePublishService.publishSchedulePeriod(...)`, recarrega a lista e passa a mostrar o período como `active = true`.
 
-- A identidade da escala é resolvida em `CalendarScreen` e aplicada em `ActiveScheduleGateway.loadActiveSchedule(...)`.
-- O app usa `UserSession.userEmail?.substringBefore("@")` como `expectedScaleName`.
-- Se esse nome não existir nos `ScheduleAssignment.scaleName`, o gateway tenta `ScaleSession.selectedCollaborator` como fallback.
-- Se nenhum dos dois bater com os nomes do período ativo, o gateway retorna `null` e a tela mantém o fallback local/demo.
+## Como publicar um plantão
 
-## Proteção do modo Demo
+1. ADM abre a tela "Importação Firebase".
+2. Importa uma planilha de plantão, que continua sendo gravada como preview/rascunho (`active = false`).
+3. Na lista, localiza o item de plantão com status `PREVIEW_READY`.
+4. Se houver período correlacionado e ele estiver `active = false`, toca em "Publicar plantão".
+5. Confirma no diálogo "Publicar plantão".
+6. A tela chama `SchedulePublishService.publishOnCallPeriod(...)`, recarrega a lista e passa a mostrar o período como `active = true`.
 
-- `CalendarScreen` e `PlantaoScreen` verificam `DemoUser.entries.any { it.email.equals(UserSession.userEmail, ignoreCase = true) }`.
-- Se o usuário logado for demo, a tela pula completamente a leitura Firebase; não chama `ActiveScheduleGateway`.
-- Isso preserva o comportamento síncrono atual em que o login demo popula `ScaleSession` e `PlantaoLocalStorage`.
+## Confirmações de escopo
 
-## Versionamento
-
-- `versionCode = 23`
-- `versionName = "1.15.0"`
+- Nada é publicado automaticamente ao abrir a tela ou ao importar preview. Publicar/desativar exige clique explícito no botão do item e confirmação em `AlertDialog`.
+- `ActiveScheduleGateway.kt` não foi alterado.
+- Repositórios da fase 7c não foram alterados: `ScheduleRepository`, `FirestoreScheduleRepository`, `OnCallRepository`, `FirestoreOnCallRepository`, `ImportJobRepository`, `FirestoreImportJobRepository` e mappers permanecem intactos.
+- Importadores/parsers da fase 7d-1/7d-2 não foram alterados.
+- Nenhum documento Firestore é apagado. A fase só faz `upsert`/atualização de campos.
+- Não copiei APK e não atualizei `version.json`.
+- `versionCode = 24` e `versionName = "1.16.0"`.
+- A tela continua sendo alcançada pelo fluxo ADM existente; a segurança real contra escrita indevida diretamente no Firestore ainda depende de Firestore rules/Cloud Functions futuras, não implementadas nesta fase.
 
 ## Validação
 
 - `./gradlew clean assembleDebug`: passou.
 - `git diff --check`: limpo.
-- `git status --short`: não há `.xls`/`.xlsx` criado ou alterado nesta execução.
+- `git status`: sem nenhum `.xls`.
 
 Saída final do build:
 
 ```text
+Reusing configuration cache.
+> Task :app:preBuild UP-TO-DATE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:clean
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:validateSigningDebug
+> Task :app:generateDebugResources
+> Task :app:javaPreCompileDebug
+> Task :app:desugarDebugFileDependencies
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:processDebugGoogleServices
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:mergeDebugJniLibFolders
+> Task :app:generateDebugBuildConfig
+> Task :app:mapDebugSourceSetPaths
+> Task :app:extractDeepLinksDebug
+> Task :app:packageDebugResources
+> Task :app:mergeDebugAssets
+> Task :app:processDebugNavigationResources
+> Task :app:compressDebugAssets
+> Task :app:mergeDebugNativeLibs
+> Task :app:checkDebugAarMetadata
+> Task :app:compileDebugNavigationResources
+> Task :app:checkDebugDuplicateClasses
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
+
+> Task :app:parseDebugLocalResources
+> Task :app:mergeLibDexDebug
+> Task :app:generateDebugRFile
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:generateDebugGlobalSynthetics
+> Task :app:mergeDebugResources
+> Task :app:processDebugResources
+> Task :app:mergeExtDexDebug
+
 > Task :app:compileDebugKotlin
 w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:83:17 'fun acquireTokenSilentAsync(p0: Array<(out) String!>, p1: String, p2: SilentAuthenticationCallback): Unit' is deprecated. Deprecated in Java.
 w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/com/leorvergani/escalasoc/data/remote/microsoft/MicrosoftAuthManager.kt:104:17 'fun acquireToken(p0: Activity, p1: Array<(out) String!>, p2: AuthenticationCallback): Unit' is deprecated. Deprecated in Java.
@@ -67,13 +112,11 @@ w: file:///home/lvergani/AndroidStudioProjects/EscalaSOC/app/src/main/java/br/co
 > Task :app:assembleDebug
 > Task :app:createDebugApkListingFileRedirect
 
-BUILD SUCCESSFUL in 1m 33s
+BUILD SUCCESSFUL in 23s
 40 actionable tasks: 40 executed
-Configuration cache entry stored.
+Configuration cache entry reused.
 ```
 
-## Dúvidas, bloqueios e limitações conhecidas
+## Dúvidas/bloqueios
 
-- Sem bloqueios.
-- O mapeamento de `AssignmentType` para `ShiftType` é aproximado para status que não são turno de trabalho: `OFF/HOLIDAY -> FOLGA`, `VACATION -> FERIAS`, `ABSENCE -> AFASTAMENTO`; `BUSINESS_DAY`, `ON_CALL`, `NOTE_ONLY` e `WORK_SHIFT` sem `shiftId` viram `INDEFINIDO`.
-- `TeamOnDutyCard` continua lendo o arquivo local persistido via `DayShiftsReader`, como solicitado. Se o usuário tiver apenas dados Firebase e nenhum arquivo local, o card permanece seguro e mostra equipe vazia.
+Nenhum bloqueio encontrado.
