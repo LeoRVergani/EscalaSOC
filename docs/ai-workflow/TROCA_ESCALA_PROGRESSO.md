@@ -414,3 +414,21 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
   - Plantão abriu sem crash e mostrou "Nenhum plantão publicado para seu time", esperado para os dados atuais.
   - Logcat filtrado sem `FATAL EXCEPTION` do pacote do app.
 - Próxima etapa: se o time quiser evitar esse fallback no longo prazo, cadastrar e-mails reais em `members.email` via dashboard/administração de membros; por enquanto o fallback por `scaleName` cobre a planilha atual.
+
+---
+
+## Publicação local do APK 1.20.1
+
+- Data/hora: 2026-07-07 15:54
+- Pedido do usuário: gerar o APK e o `version.json` na pasta oficial com a chave correta para atualizar o app.
+- Build executado: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache` — **BUILD SUCCESSFUL**.
+- APK copiado para `/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk`.
+- `version.json` atualizado em `/home/lvergani/Downloads/dropbox_update_scripts/version.json`.
+- Versão publicada no JSON: `versionCode = 30`, `versionName = "1.20.1"`.
+- `releaseNotes` e `changelog` foram preenchidos para compatibilidade com o `AppUpdateManager`.
+- Validação do APK:
+  - `aapt dump badging`: pacote `br.com.leorvergani.escalasoc`, `versionCode='30'`, `versionName='1.20.1'`.
+  - `apksigner verify`: assinatura válida via APK Signature Scheme v2.
+  - Certificado: `CN=EscalaSOC, OU=SOC, O=ICI, L=Local, ST=BR, C=BR`.
+  - SHA-256: `13b2c6da7f55b86b550130de85257f404209ee0eb9b90447cb71e81b09326190`.
+  - `cmp`: APK da pasta é idêntico ao build output `app/build/outputs/apk/debug/app-debug.apk`.

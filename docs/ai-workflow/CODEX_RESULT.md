@@ -129,3 +129,34 @@ Teste manual no emulador `EscalaSOC_API_37`:
 - Perfil: conta corporativa conectada e resumo da escala Firebase correto.
 - Plantão: sem crash; exibiu "Nenhum plantão publicado para seu time", estado esperado para o dado atual.
 - Logcat filtrado sem `FATAL EXCEPTION` do pacote `br.com.leorvergani.escalasoc`.
+
+---
+
+## Publicação local em 2026-07-07 — pasta `dropbox_update_scripts`
+
+O usuário pediu para gerar o APK e o `version.json` na pasta oficial de atualização usando a chave correta.
+
+Comando executado:
+
+`JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache`
+
+Resultado: **BUILD SUCCESSFUL**.
+
+Arquivos preparados:
+
+- `/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk`
+- `/home/lvergani/Downloads/dropbox_update_scripts/version.json`
+
+Metadados publicados no `version.json`:
+
+- `versionCode = 30`
+- `versionName = "1.20.1"`
+- `releaseNotes` e `changelog` preenchidos.
+
+Validação:
+
+- `aapt dump badging` confirmou `package='br.com.leorvergani.escalasoc'`, `versionCode='30'`, `versionName='1.20.1'`.
+- `apksigner verify --verbose --print-certs` confirmou assinatura válida por APK Signature Scheme v2.
+- Certificado usado: `CN=EscalaSOC, OU=SOC, O=ICI, L=Local, ST=BR, C=BR`.
+- SHA-256 do APK: `13b2c6da7f55b86b550130de85257f404209ee0eb9b90447cb71e81b09326190`.
+- `cmp` confirmou que o APK da pasta é idêntico a `app/build/outputs/apk/debug/app-debug.apk`.
