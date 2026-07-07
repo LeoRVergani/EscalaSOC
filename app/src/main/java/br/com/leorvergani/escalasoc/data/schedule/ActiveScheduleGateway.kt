@@ -14,32 +14,63 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object ActiveScheduleGateway {
+    data class ActiveScheduleSnapshot(
+        val period: SchedulePeriod,
+        val assignments: List<ScheduleAssignment>,
+        val scale: ScaleParseResult
+    )
 
     suspend fun loadActiveSchedule(
         teamId: String,
         expectedScaleName: String?,
         fallbackCollaborator: String?,
+        userEmail: String? = null,
         scheduleRepository: ScheduleRepository = FirestoreScheduleRepository()
     ): ScaleParseResult? {
+        return loadActiveScheduleSnapshot(
+            teamId = teamId,
+            expectedScaleName = expectedScaleName,
+            fallbackCollaborator = fallbackCollaborator,
+            userEmail = userEmail,
+            scheduleRepository = scheduleRepository
+        ).onFailure { error ->
+            Log.w(LogTag, "Falha ao carregar escala ativa do Firebase", error)
+        }.getOrNull()
+            ?.scale
+    }
+
+    suspend fun loadActiveScheduleSnapshot(
+        teamId: String,
+        expectedScaleName: String?,
+        fallbackCollaborator: String?,
+        userEmail: String? = null,
+        scheduleRepository: ScheduleRepository = FirestoreScheduleRepository()
+    ): Result<ActiveScheduleSnapshot?> {
         return runCatching {
             withContext(Dispatchers.IO) {
-                val period = scheduleRepository.getActiveSchedulePeriod(teamId).getOrNull() ?: return@withContext null
+                val period = scheduleRepository.getActiveSchedulePeriod(teamId).getOrThrow() ?: return@withContext null
                 if (!period.active) return@withContext null
 
                 val assignments = scheduleRepository
                     .listScheduleAssignments(teamId, period.periodId)
-                    .getOrNull()
-                    .orEmpty()
+                    .getOrThrow()
                 if (assignments.isEmpty()) return@withContext null
 
+                val normalizedEmail = userEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
                 val targetName = expectedScaleName?.trim()?.takeIf { name ->
-                    name.isNotBlank() && assignments.any { it.scaleName.equals(name, ignoreCase = true) }
+                    name.isNotBlank() && assignments.any { it.matchesScaleName(name) }
+                } ?: normalizedEmail?.let { email ->
+                    assignments.firstOrNull { it.memberEmail?.trim()?.lowercase() == email }?.scaleName
                 } ?: fallbackCollaborator?.trim()?.takeIf { name ->
-                    name.isNotBlank() && assignments.any { it.scaleName.equals(name, ignoreCase = true) }
+                    name.isNotBlank() && assignments.any { it.matchesScaleName(name) }
                 } ?: return@withContext null
 
                 val mappedDays = assignments
-                    .filter { it.scaleName.equals(targetName, ignoreCase = true) }
+                    .filter { assignment ->
+                        assignment.matchesScaleName(targetName) ||
+                            (normalizedEmail != null && assignment.memberEmail?.trim()?.lowercase() == normalizedEmail)
+                    }
+                    .distinctBy { it.date to it.assignmentId }
                     .map { assignment ->
                         assignment.toShiftDay(
                             targetName = targetName,
@@ -48,7 +79,7 @@ object ActiveScheduleGateway {
                     }
                     .sortedBy { it.date }
 
-                ScaleParseResult(
+                val scale = ScaleParseResult(
                     fileName = "firebase:$teamId:${period.periodId}",
                     periodStart = period.startDate,
                     periodEnd = period.endDate,
@@ -61,25 +92,41 @@ object ActiveScheduleGateway {
                     hasEscalaSheet = true,
                     hasEscalistasSheet = true
                 )
+
+                ActiveScheduleSnapshot(
+                    period = period,
+                    assignments = assignments,
+                    scale = scale
+                )
             }
-        }.onFailure { error ->
-            Log.w(LogTag, "Falha ao carregar escala ativa do Firebase", error)
-        }.getOrNull()
+        }
     }
 
     suspend fun loadActiveOnCall(
         teamId: String,
         onCallRepository: OnCallRepository = FirestoreOnCallRepository()
     ): PlantaoData? {
+        return loadActiveOnCallResult(
+            teamId = teamId,
+            onCallRepository = onCallRepository
+        ).onFailure { error ->
+            Log.w(LogTag, "Falha ao carregar plantão ativo do Firebase", error)
+        }.getOrNull()
+    }
+
+    suspend fun loadActiveOnCallResult(
+        teamId: String,
+        onCallRepository: OnCallRepository = FirestoreOnCallRepository()
+    ): Result<PlantaoData?> {
         return runCatching {
             withContext(Dispatchers.IO) {
-                val period = onCallRepository.getActiveOnCallPeriod(teamId).getOrNull() ?: return@withContext null
+                val period = onCallRepository.getActiveOnCallPeriod(teamId).getOrThrow() ?: return@withContext null
                 if (!period.active) return@withContext null
 
                 val assignments = onCallRepository
                     .listOnCallAssignments(teamId, period.periodId)
-                    .getOrNull()
-                    .orEmpty()
+                    .getOrThrow()
+                    .filter { it.active }
                 if (assignments.isEmpty()) return@withContext null
 
                 val shifts = assignments
@@ -107,9 +154,7 @@ object ActiveScheduleGateway {
                     warnings = emptyList()
                 )
             }
-        }.onFailure { error ->
-            Log.w(LogTag, "Falha ao carregar plantão ativo do Firebase", error)
-        }.getOrNull()
+        }
     }
 
     private fun ScheduleAssignment.toShiftDay(
@@ -138,7 +183,7 @@ object ActiveScheduleGateway {
         )
     }
 
-    private fun ScheduleAssignment.resolveShiftType(): ShiftType {
+    fun ScheduleAssignment.resolveShiftType(): ShiftType {
         if (assignmentType == AssignmentType.WORK_SHIFT && shiftId != null) {
             return ShiftType.entries.firstOrNull { it.code == shiftId } ?: ShiftType.INDEFINIDO
         }
@@ -153,6 +198,9 @@ object ActiveScheduleGateway {
             AssignmentType.WORK_SHIFT -> ShiftType.INDEFINIDO
         }
     }
+
+    private fun ScheduleAssignment.matchesScaleName(targetName: String): Boolean =
+        scaleName.equals(targetName, ignoreCase = true)
 
     private const val LogTag = "EscalaSOCFirebase"
 }

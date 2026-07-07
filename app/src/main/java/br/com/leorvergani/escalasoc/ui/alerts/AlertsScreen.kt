@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftAlert
 import br.com.leorvergani.escalasoc.domain.usecase.GenerateScaleAlertsUseCase
@@ -67,7 +68,8 @@ private val AlertDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 @Composable
 fun AlertsScreen(onOpenPlantao: () -> Unit = {}) {
-    val result = ScaleSession.lastParseResult
+    val syncState = LoggedScheduleSyncCoordinator.state
+    val result = syncState.scale ?: ScaleSession.lastParseResult
     val generatedAlerts = result?.let { GenerateScaleAlertsUseCase()(it) }.orEmpty()
     val hasSixByOneExceeded = generatedAlerts.any { it.title.contains("6x1", ignoreCase = true) && it.severity == ShiftAlert.Severity.CRITICO }
     val alerts = generatedAlerts.filterNot { alert ->

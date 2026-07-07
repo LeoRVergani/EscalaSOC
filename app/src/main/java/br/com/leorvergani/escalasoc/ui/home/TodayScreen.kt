@@ -62,6 +62,7 @@ import br.com.leorvergani.escalasoc.data.notifications.ScheduledPause
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
 import br.com.leorvergani.escalasoc.data.notifications.scheduleFor
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.weather.WeatherForecastResult
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
@@ -89,10 +90,13 @@ import java.util.Locale
 
 @Composable
 fun TodayScreen(onImportClick: () -> Unit = {}, onOpenPlantao: () -> Unit = {}) {
-    val parseResult = ScaleSession.lastParseResult
+    val syncState = LoggedScheduleSyncCoordinator.state
+    val parseResult = syncState.scale ?: ScaleSession.lastParseResult
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 108.dp)) {
         PremiumHeader(onOpenPlantao = onOpenPlantao)
-        if (parseResult == null || parseResult.days.isEmpty()) {
+        if ((parseResult == null || parseResult.days.isEmpty()) && syncState.isLoading) {
+            TodaySyncLoadingCard()
+        } else if (parseResult == null || parseResult.days.isEmpty()) {
             val demoDays = demoWeekSummaryDays()
             val demoShift = demoDays.firstOrNull { it.type.isWorkShift }
             val demoRest = demoDays.firstOrNull { !it.type.isWorkShift }
@@ -103,6 +107,14 @@ fun TodayScreen(onImportClick: () -> Unit = {}, onOpenPlantao: () -> Unit = {}) 
         } else {
             RealDashboard(parseResult)
         }
+    }
+}
+
+@Composable
+private fun TodaySyncLoadingCard() {
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.34f), containerColor = SocSurfaceElevated.copy(alpha = 0.88f)) {
+        Text("Sincronizando escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+        Text("Buscando os dados publicados para seu time.", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
     }
 }
 

@@ -26,6 +26,23 @@ class FirestoreMemberRepository(
         }
     }
 
+    override suspend fun getActiveMemberByEmail(email: String): Result<Member?> = runCatching {
+        withContext(Dispatchers.IO) {
+            val normalizedEmail = email.normalizedEmail()
+            collection
+                .whereEqualTo("email", normalizedEmail)
+                .get()
+                .awaitTask()
+                .toMembers()
+                .firstOrNull { it.active && it.email.normalizedEmailOrNull() == normalizedEmail }
+                ?: collection
+                    .get()
+                    .awaitTask()
+                    .toMembers()
+                    .firstOrNull { it.active && it.email.normalizedEmailOrNull() == normalizedEmail }
+        }
+    }
+
     override suspend fun getMemberById(teamId: String, memberId: String): Result<Member?> = runCatching {
         withContext(Dispatchers.IO) {
             collection
@@ -76,3 +93,7 @@ class FirestoreMemberRepository(
         const val CollectionName = "members"
     }
 }
+
+private fun String.normalizedEmail(): String = trim().lowercase()
+
+private fun String?.normalizedEmailOrNull(): String? = this?.trim()?.lowercase()

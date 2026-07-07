@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.DayShiftsReader
 import br.com.leorvergani.escalasoc.data.demo.DemoTeam
 import br.com.leorvergani.escalasoc.data.demo.DemoUser
+import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
+import br.com.leorvergani.escalasoc.data.schedule.AssignmentType
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleState
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.session.validCollaborators
@@ -73,9 +77,13 @@ private enum class RequestSwapStep {
 fun RequestSwapDialog(day: ShiftDay, onDismiss: () -> Unit) {
     val repository: ShiftSwapRepository = remember { FirestoreShiftSwapRepository() }
     val scope = rememberCoroutineScope()
-    val selectedCollaborator = ScaleSession.selectedCollaborator?.trim().orEmpty()
-    val colleagues = remember(selectedCollaborator, ScaleSession.lastParseResult) {
-        ScaleSession.lastParseResult
+    val syncState = LoggedScheduleSyncCoordinator.state
+    val activeScale = syncState.scale ?: ScaleSession.lastParseResult
+    val selectedCollaborator = (syncState.scaleName ?: activeScale?.selectedCollaborator ?: ScaleSession.selectedCollaborator)
+        ?.trim()
+        .orEmpty()
+    val colleagues = remember(selectedCollaborator, activeScale) {
+        activeScale
             ?.validCollaborators()
             .orEmpty()
             .filterNot { it.trim().equals(selectedCollaborator, ignoreCase = true) }
@@ -94,7 +102,8 @@ fun RequestSwapDialog(day: ShiftDay, onDismiss: () -> Unit) {
         scope.launch {
             val persistedPath = ScaleSession.persistedFilePath
             val extension = ScaleSession.fileExtension
-            val targetShiftType = if (persistedPath == null || extension == null) {
+            val firebaseTargetShiftType = syncState.shiftTypeFor(colleague = colleague, date = day.date)
+            val targetShiftType = firebaseTargetShiftType ?: if (persistedPath == null || extension == null) {
                 null
             } else {
                 withContext(Dispatchers.IO) {
@@ -112,13 +121,13 @@ fun RequestSwapDialog(day: ShiftDay, onDismiss: () -> Unit) {
 
             val now = Instant.now()
             val requesterEmail = UserSession.userEmail!!
-            val (teamId, teamName) = resolveDemoOrFallbackTeam(requesterEmail)
+            val (teamId, teamName) = resolveTeam(syncState, requesterEmail)
             val request = ShiftSwapRequest(
                 id = "",
                 requester = ShiftSwapParticipant(
                     email = requesterEmail,
                     displayName = UserSession.userDisplayName,
-                    scaleName = ScaleSession.selectedCollaborator
+                    scaleName = selectedCollaborator
                 ),
                 target = ShiftSwapParticipant(
                     email = deriveColleagueEmail(colleague, requesterEmail),
@@ -148,8 +157,8 @@ fun RequestSwapDialog(day: ShiftDay, onDismiss: () -> Unit) {
                 coordinatorName = null,
                 rejectReason = null,
                 notes = null,
-                sourceScalePeriod = null,
-                sourceScaleVersionOrImportDate = null,
+                sourceScalePeriod = activeScale?.fileName,
+                sourceScaleVersionOrImportDate = syncState.lastSyncAt?.toString(),
                 teamId = teamId,
                 teamName = teamName
             )
@@ -279,6 +288,16 @@ fun RequestSwapDialog(day: ShiftDay, onDismiss: () -> Unit) {
     )
 }
 
+private fun LoggedScheduleState.shiftTypeFor(colleague: String, date: java.time.LocalDate): ShiftType? {
+    return scheduleAssignments
+        .firstOrNull { assignment ->
+            assignment.date == date &&
+                assignment.assignmentType == AssignmentType.WORK_SHIFT &&
+                assignment.scaleName.trim().equals(colleague.trim(), ignoreCase = true)
+        }
+        ?.let { assignment -> ActiveScheduleGateway.run { assignment.resolveShiftType() } }
+}
+
 @Composable
 private fun CurrentCollaboratorCard(selectedCollaborator: String) {
     Surface(
@@ -329,6 +348,14 @@ private fun resolveDemoOrFallbackTeam(email: String): Pair<String, String> {
     } else {
         "soc" to "SOC"
     }
+}
+
+private fun resolveTeam(state: LoggedScheduleState, email: String): Pair<String, String> {
+    val teamId = state.teamId?.takeIf { it.isNotBlank() }
+    if (teamId != null) {
+        return teamId to (state.team?.teamName?.takeIf { it.isNotBlank() } ?: teamId.uppercase(Locale.ROOT))
+    }
+    return resolveDemoOrFallbackTeam(email)
 }
 
 private fun String.initials(): String {

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
@@ -80,6 +81,8 @@ fun PremiumHeader(
     onNotificationClick: () -> Unit = {},
     onOpenPlantao: (() -> Unit)? = null
 ) {
+    val loggedScheduleState = LoggedScheduleSyncCoordinator.state
+    val selectedCollaborator = loggedScheduleState.scaleName ?: ScaleSession.selectedCollaborator
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -104,7 +107,7 @@ fun PremiumHeader(
                 PlantaoHeaderButton(onClick = onOpenPlantao)
             }
             SelectedCollaboratorBadge(
-                collaborator = ScaleSession.selectedCollaborator,
+                collaborator = selectedCollaborator,
                 onClick = null
             )
         }

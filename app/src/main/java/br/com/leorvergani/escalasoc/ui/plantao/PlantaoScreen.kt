@@ -55,9 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.PlantaoWorkbookParser
-import br.com.leorvergani.escalasoc.data.demo.DemoUser
-import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
-import br.com.leorvergani.escalasoc.data.session.UserSession
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.storage.PlantaoLocalStorage
 import br.com.leorvergani.escalasoc.domain.model.PlantaoData
 import br.com.leorvergani.escalasoc.domain.model.PlantaoShift
@@ -106,44 +104,11 @@ fun PlantaoScreen(onBack: () -> Unit) {
     val parser = remember { PlantaoWorkbookParser() }
 
     var plantaoData by remember { mutableStateOf(storage.load()) }
-    var firebasePlantaoData by remember { mutableStateOf<PlantaoData?>(null) }
     var loading by remember { mutableStateOf(false) }
-    var isRefreshing by remember { mutableStateOf(false) }
-    var refreshMessage by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<PlantaoFeedback?>(null) }
     var selectedDate by remember { mutableStateOf(pickInitialDate(plantaoData)) }
     var visibleMonth by remember { mutableStateOf(YearMonth.from(selectedDate)) }
-
-    suspend fun refreshFromFirebase(showMessage: Boolean) {
-        val userEmail = UserSession.userEmail
-        val isDemoUser = DemoUser.entries.any { it.email.equals(userEmail, ignoreCase = true) }
-        if (isDemoUser) {
-            if (showMessage) refreshMessage = "Modo Demo não usa o Firebase."
-            return
-        }
-
-        isRefreshing = true
-        try {
-            val loaded = ActiveScheduleGateway.loadActiveOnCall(teamId = "soc")
-            firebasePlantaoData = loaded
-            loaded?.let { data ->
-                val initial = pickInitialDate(data)
-                selectedDate = initial
-                visibleMonth = YearMonth.from(initial)
-            }
-            if (showMessage) {
-                refreshMessage = if (loaded != null) {
-                    "Plantão atualizado"
-                } else {
-                    "Não foi possível atualizar. Mantendo dados locais."
-                }
-            }
-        } finally {
-            isRefreshing = false
-        }
-    }
-
-    LaunchedEffect(Unit) { refreshFromFirebase(showMessage = false) }
+    val syncState = LoggedScheduleSyncCoordinator.state
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -179,17 +144,29 @@ fun PlantaoScreen(onBack: () -> Unit) {
                 feedback = PlantaoFeedback(
                     PlantaoFeedbackType.ERROR,
                     "Erro ao importar plantão",
-                    error.message ?: "Não foi possível interpretar o relatório Plantão COSI."
+                    error.message ?: "Não foi possível interpretar o relatório de plantão."
                 )
             }
         }
     }
 
-    val effectivePlantaoData = firebasePlantaoData ?: plantaoData
+    val effectivePlantaoData = syncState.plantao ?: plantaoData
+    val plantaoLabel = syncState.team?.plantaoLabel?.takeIf { it.isNotBlank() }
+        ?: effectivePlantaoData?.shifts?.firstOrNull()?.source?.takeIf { it.isNotBlank() }
+        ?: "Plantão"
+    val refreshMessage = syncState.feedbackMessage ?: syncState.plantaoMessage ?: syncState.errorMessage
     val activeShifts = getActiveShifts(effectivePlantaoData)
     val nextShift = getNextShift(effectivePlantaoData)
     val heroTitle = plantaoHeroTitle(effectivePlantaoData, activeShifts, nextShift)
     val selectedDayShifts = effectivePlantaoData?.shifts.orEmpty().filter { overlapsDay(it, selectedDate) }
+
+    LaunchedEffect(effectivePlantaoData) {
+        effectivePlantaoData?.let { data ->
+            val initial = pickInitialDate(data)
+            selectedDate = initial
+            visibleMonth = YearMonth.from(initial)
+        }
+    }
 
     ScreenContainer {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -197,16 +174,16 @@ fun PlantaoScreen(onBack: () -> Unit) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = SocOnSurface)
             }
             Spacer(Modifier.width(4.dp))
-            Text("Plantão COSI", style = MaterialTheme.typography.titleLarge, color = SocOnBackground, fontWeight = FontWeight.Bold)
+            Text(plantaoLabel, style = MaterialTheme.typography.titleLarge, color = SocOnBackground, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             IconButton(
-                onClick = { scope.launch { refreshFromFirebase(showMessage = true) } },
-                enabled = !isRefreshing
+                onClick = { scope.launch { LoggedScheduleSyncCoordinator.refresh(context, showMessage = true) } },
+                enabled = !syncState.isLoading
             ) {
                 Icon(
                     Icons.Default.Refresh,
                     contentDescription = "Atualizar plantão",
-                    tint = SocOnSurface.copy(alpha = if (isRefreshing) 0.34f else 1f)
+                    tint = SocOnSurface.copy(alpha = if (syncState.isLoading) 0.34f else 1f)
                 )
             }
         }
@@ -220,6 +197,7 @@ fun PlantaoScreen(onBack: () -> Unit) {
         }
 
         PlantaoHeroCard(
+            label = plantaoLabel,
             title = heroTitle,
             data = effectivePlantaoData,
             heroShifts = if (activeShifts.isNotEmpty()) activeShifts else listOfNotNull(nextShift),
@@ -233,7 +211,11 @@ fun PlantaoScreen(onBack: () -> Unit) {
 
         val data = effectivePlantaoData
         if (data == null) {
-            PlantaoEmptyStateCard(loading = loading, onImportClick = { filePickerLauncher.launch(plantaoMimeTypes) })
+            PlantaoEmptyStateCard(
+                loading = loading,
+                message = syncState.plantaoMessage,
+                onImportClick = { filePickerLauncher.launch(plantaoMimeTypes) }
+            )
         } else {
             PlantaoMonthHeader(
                 visibleMonth = visibleMonth,
@@ -254,6 +236,7 @@ fun PlantaoScreen(onBack: () -> Unit) {
 
 @Composable
 private fun PlantaoHeroCard(
+    label: String,
     title: String,
     data: PlantaoData?,
     heroShifts: List<PlantaoShift>,
@@ -271,13 +254,13 @@ private fun PlantaoHeroCard(
     SocCard(borderColor = accent.copy(alpha = 0.40f), containerColor = SocSurface.copy(alpha = 0.90f)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("PLANTÃO COSI", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
+                Text(label.uppercase(Locale.forLanguageTag("pt-BR")), style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
                 Text(title, style = MaterialTheme.typography.titleLarge, color = SocOnSurface, fontWeight = FontWeight.Black)
                 Text(
                     text = if (data != null) {
                         "${data.shifts.size} plantão(ões) • ${data.startDateTime.toLocalDate().toBrDate()} a ${data.endDateTime.toLocalDate().toBrDate()}"
                     } else {
-                        "Importe o relatório Plantão COSI para visualizar quem está de plantão."
+                        "Nenhum plantão carregado para o período atual."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = SocOnSurfaceVariant
@@ -351,11 +334,11 @@ private fun PlantaoFeedbackBanner(feedback: PlantaoFeedback) {
 }
 
 @Composable
-private fun PlantaoEmptyStateCard(loading: Boolean, onImportClick: () -> Unit) {
+private fun PlantaoEmptyStateCard(loading: Boolean, message: String?, onImportClick: () -> Unit) {
     SocCard(borderColor = SocOutline.copy(alpha = 0.35f)) {
         Text("Nenhum plantão carregado", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
         Text(
-            "Use o arquivo Relatorio-PlantaoCOSI.xls para liberar o calendário de plantão.",
+            message ?: "Use um relatório de plantão para liberar o calendário local.",
             style = MaterialTheme.typography.bodySmall,
             color = SocOnSurfaceVariant
         )
@@ -587,7 +570,7 @@ private fun importPlantaoUri(context: Context, uri: Uri, parser: PlantaoWorkbook
             ?: tempFile.detectWorkbookExtensionBySignature()
             ?: run {
                 tempFile.delete()
-                throw IllegalArgumentException("Selecione um arquivo .xls ou .xlsx do relatório Plantão COSI.")
+                throw IllegalArgumentException("Selecione um arquivo .xls ou .xlsx do relatório de plantão.")
             }
 
         val finalFile = File(cacheDir, "plantao_importado.$extension")
@@ -597,7 +580,7 @@ private fun importPlantaoUri(context: Context, uri: Uri, parser: PlantaoWorkbook
         parser.parse(
             file = finalFile,
             extension = extension,
-            source = "Plantão COSI: ${displayName ?: finalFile.name}"
+            source = "Plantão: ${displayName ?: finalFile.name}"
         )
     }
 }

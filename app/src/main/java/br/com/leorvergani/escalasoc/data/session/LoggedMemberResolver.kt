@@ -16,6 +16,44 @@ object LoggedMemberResolver {
     )
 
     suspend fun resolve(
+        userEmail: String?,
+        localCollaborators: List<String> = emptyList(),
+        memberRepository: MemberRepository = FirestoreMemberRepository()
+    ): Resolution {
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                if (userEmail.isNullOrBlank()) return@withContext Resolution(null, null, false)
+
+                val normalizedEmail = userEmail.trim().lowercase()
+                val emailPrefix = normalizedEmail.substringBefore("@")
+                val matchedMember = memberRepository
+                    .getActiveMemberByEmail(normalizedEmail)
+                    .getOrNull()
+
+                if (matchedMember != null) {
+                    return@withContext Resolution(
+                        scaleName = matchedMember.scaleName,
+                        member = matchedMember,
+                        found = true
+                    )
+                }
+
+                val localMatch = localCollaborators.firstOrNull { collaborator ->
+                    collaborator.normalizedKey() == emailPrefix.normalizedKey()
+                }
+
+                if (localMatch != null) {
+                    return@withContext Resolution(scaleName = localMatch, member = null, found = true)
+                }
+
+                Resolution(null, null, false)
+            }
+        }.getOrElse {
+            Resolution(null, null, false)
+        }
+    }
+
+    suspend fun resolve(
         teamId: String,
         userEmail: String?,
         localCollaborators: List<String> = emptyList(),

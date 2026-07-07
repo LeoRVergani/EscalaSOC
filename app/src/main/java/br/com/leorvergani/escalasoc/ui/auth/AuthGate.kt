@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.session.UserSessionStorage
@@ -32,7 +33,18 @@ fun AuthGate() {
     LaunchedEffect(Unit) {
         UserSession.restore(UserSessionStorage(context.applicationContext))
         ScaleSessionCoordinator(context).loadPersistedScale()
+        LoggedScheduleSyncCoordinator.restoreCachedOrLocal(context)
         sessionRestored = true
+    }
+
+    LaunchedEffect(sessionRestored, UserSession.userEmail) {
+        if (!sessionRestored) return@LaunchedEffect
+        if (UserSession.isLoggedIn) {
+            LoggedScheduleSyncCoordinator.restoreCachedOrLocal(context)
+            LoggedScheduleSyncCoordinator.refresh(context)
+        } else {
+            LoggedScheduleSyncCoordinator.clearState()
+        }
     }
 
     when {

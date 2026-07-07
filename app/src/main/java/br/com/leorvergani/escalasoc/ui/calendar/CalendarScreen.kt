@@ -50,12 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.parser.DayShiftsReader
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
-import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
-import br.com.leorvergani.escalasoc.data.session.LoggedMemberResolver
+import br.com.leorvergani.escalasoc.data.schedule.AssignmentType
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleState
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
-import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
-import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
@@ -89,82 +88,52 @@ private val weekHeaders = listOf("DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB
 fun CalendarScreen(onOpenPlantao: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var firebaseParseResult by remember { mutableStateOf<ScaleParseResult?>(null) }
-    var memberNotFound by remember { mutableStateOf(false) }
-    var isRefreshing by remember { mutableStateOf(false) }
-    var refreshMessage by remember { mutableStateOf<String?>(null) }
-
-    suspend fun refreshFromFirebase(showMessage: Boolean) {
-        val userEmail = UserSession.userEmail
-        val isDemoUser = DemoUser.entries.any { it.email.equals(userEmail, ignoreCase = true) }
-        if (isDemoUser) {
-            if (showMessage) refreshMessage = "Modo Demo não usa o Firebase."
-            return
-        }
-
-        isRefreshing = true
-        try {
-            val resolution = LoggedMemberResolver.resolve(
-                teamId = "soc",
-                userEmail = userEmail,
-                localCollaborators = ScaleSession.lastParseResult?.collaborators.orEmpty()
-            )
-            memberNotFound = userEmail != null && !resolution.found
-            if (resolution.scaleName != null && resolution.scaleName != ScaleSession.selectedCollaborator) {
-                ScaleSessionCoordinator(context).selectCollaborator(resolution.scaleName)
-                if (ScaleSession.selectedCollaborator != resolution.scaleName) {
-                    ScaleSession.selectedCollaborator = resolution.scaleName
-                }
-            }
-            val result = ActiveScheduleGateway.loadActiveSchedule(
-                teamId = "soc",
-                expectedScaleName = resolution.scaleName,
-                fallbackCollaborator = ScaleSession.selectedCollaborator
-            )
-            firebaseParseResult = result
-            if (showMessage) {
-                refreshMessage = if (result != null) {
-                    "Escala atualizada"
-                } else {
-                    "Não foi possível atualizar. Mantendo dados locais."
-                }
-            }
-        } finally {
-            isRefreshing = false
-        }
-    }
-
-    LaunchedEffect(Unit) { refreshFromFirebase(showMessage = false) }
-
-    val parseResult = firebaseParseResult ?: ScaleSession.lastParseResult
+    val syncState = LoggedScheduleSyncCoordinator.state
+    val parseResult = syncState.scale ?: ScaleSession.lastParseResult
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
         PremiumHeader(onOpenPlantao = onOpenPlantao)
-        if (memberNotFound) {
+        if (syncState.memberNotFound) {
             SocCard(borderColor = SocPrimary.copy(alpha = 0.30f), containerColor = SocSurfaceElevated.copy(alpha = 0.82f)) {
                 Text(
-                    "Não encontramos sua escala para esta conta. Verifique se seu usuário está cadastrado no time SOC.",
+                    "Não encontramos sua escala para esta conta. Verifique se seu usuário está cadastrado no time correto.",
                     style = MaterialTheme.typography.bodySmall,
                     color = SocOnSurfaceVariant
                 )
             }
         }
-        if (parseResult == null || parseResult.days.isEmpty()) {
+        if ((parseResult == null || parseResult.days.isEmpty()) && syncState.isLoading) {
+            CalendarSyncLoadingCard()
+        } else if (parseResult == null || parseResult.days.isEmpty()) {
             DemoCalendarContent()
         } else {
             RealCalendarContent(
                 result = parseResult,
-                isRefreshing = isRefreshing,
-                refreshMessage = refreshMessage,
-                onRefresh = { scope.launch { refreshFromFirebase(showMessage = true) } }
+                syncState = syncState,
+                isRefreshing = syncState.isLoading,
+                refreshMessage = syncState.feedbackMessage ?: syncState.errorMessage,
+                onRefresh = { scope.launch { LoggedScheduleSyncCoordinator.refresh(context, showMessage = true) } }
             )
         }
     }
 }
 
 @Composable
+private fun CalendarSyncLoadingCard() {
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.35f), containerColor = SocSurfaceElevated.copy(alpha = 0.82f)) {
+        Text("Sincronizando escala", style = MaterialTheme.typography.titleMedium, color = SocOnSurface, fontWeight = FontWeight.Bold)
+        Text(
+            text = "Buscando a escala publicada para seu time.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SocOnSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun RealCalendarContent(
     result: ScaleParseResult,
+    syncState: LoggedScheduleState,
     isRefreshing: Boolean,
     refreshMessage: String?,
     onRefresh: () -> Unit
@@ -208,7 +177,7 @@ private fun RealCalendarContent(
         InlineLegendCard()
     }
     selectedDay?.let { RealDayDetailCard(it) }
-    selectedDay?.let { TeamOnDutyCard(it) }
+    selectedDay?.let { TeamOnDutyCard(day = it, syncState = syncState) }
 }
 
 @Composable
@@ -468,7 +437,8 @@ private fun RealDayDetailCard(day: ShiftDay) {
             )
         }
         day.notes?.takeIf { it.isNotBlank() }?.let { note ->
-            val collaborator = ScaleSession.selectedCollaborator.orEmpty()
+            val collaborator = LoggedScheduleSyncCoordinator.state.scaleName
+                ?: ScaleSession.selectedCollaborator.orEmpty()
             val label = if (collaborator.isNotBlank() && note.contains(collaborator, ignoreCase = true)) {
                 "Observação do analista"
             } else {
@@ -495,13 +465,25 @@ private fun RealDayDetailCard(day: ShiftDay) {
 private val AllShiftTurnos = listOf(ShiftType.MADRUGADA, ShiftType.MANHA, ShiftType.TARDE, ShiftType.NOITE)
 
 @Composable
-private fun TeamOnDutyCard(day: ShiftDay) {
+private fun TeamOnDutyCard(day: ShiftDay, syncState: LoggedScheduleState) {
     val persistedPath = ScaleSession.persistedFilePath
     val extension = ScaleSession.fileExtension
     var shiftsByType by remember(day.date) { mutableStateOf<Map<ShiftType, List<String>>>(emptyMap()) }
+    val firebaseShiftsByType = remember(day.date, syncState.scheduleAssignments) {
+        syncState.scheduleAssignments
+            .filter { assignment -> assignment.date == day.date && assignment.assignmentType == AssignmentType.WORK_SHIFT }
+            .groupBy { assignment -> ActiveScheduleGateway.run { assignment.resolveShiftType() } }
+            .mapValues { (_, assignments) ->
+                assignments
+                    .map { it.scaleName }
+                    .distinctBy { it.lowercase(Locale.ROOT) }
+            }
+    }
 
-    LaunchedEffect(day.date, persistedPath, extension) {
-        shiftsByType = if (persistedPath == null || extension == null) {
+    LaunchedEffect(day.date, persistedPath, extension, firebaseShiftsByType) {
+        shiftsByType = if (firebaseShiftsByType.isNotEmpty()) {
+            firebaseShiftsByType
+        } else if (persistedPath == null || extension == null) {
             emptyMap()
         } else {
             withContext(Dispatchers.IO) {
@@ -511,7 +493,9 @@ private fun TeamOnDutyCard(day: ShiftDay) {
         }
     }
 
-    val selfName = ScaleSession.selectedCollaborator?.trim()?.takeIf { it.isNotBlank() }
+    val selfName = (syncState.scaleName ?: ScaleSession.selectedCollaborator)
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
 
     SocCard(borderColor = SocOutline.copy(alpha = 0.32f), containerColor = SocSurfaceElevated.copy(alpha = 0.85f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
