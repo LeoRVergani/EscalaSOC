@@ -380,3 +380,37 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
 - `app/src/main/java/br/com/leorvergani/escalasoc/ui/calendar/CalendarScreen.kt` (futura entrada "Solicitar troca")
 - `app/src/main/java/br/com/leorvergani/escalasoc/ui/plantao/PlantaoScreen.kt` (possível entrada alternativa "Solicitar troca")
 - `app/src/main/java/br/com/leorvergani/escalasoc/ui/navigation/EscalaSocApp.kt` (bottom navigation, não deve mudar)
+
+---
+
+## FASE 7j-3 — Correção pós-teste real MSAL/Firebase e APK local
+
+- Data/hora: 2026-07-07 15:46
+- Fase: FASE 7j-3 — validação real da sincronização global Firebase pós-login
+- Objetivo: testar o APK debug com login corporativo real no emulador, corrigir a associação da conta Microsoft com a escala Firebase e gerar APK local sem publicar no Dropbox.
+- Contexto: a implementação principal da FASE 7j-3 já estava commitada em `152030f feat(schedule): fase 7j-3 sync global firebase`.
+- Problema encontrado no teste real: login `lvergani@ici.tec.br` autenticou pelo Microsoft Graph, mas a Escala mostrou "Não encontramos sua escala para esta conta". O importador Firebase pode criar `members.email = null` e `schedule_assignments.memberEmail = null` porque a planilha só tem o nome livre da escala; nesse estado, a resolução por e-mail não encontra o colaborador se não houver cache local.
+- Correção:
+  - `LoggedScheduleSyncCoordinator` agora tenta uma segunda resolução no time padrão `soc`, usando prefixo do e-mail contra `scaleName`, quando a busca global por e-mail não encontra membro.
+  - `ActiveScheduleGateway` também aceita prefixo do e-mail como fallback para escolher `schedule_assignments.scaleName`.
+  - `memberNotFound` não aparece quando a escala foi carregada com sucesso por fallback de identidade.
+  - `SettingsScreen` passou a mostrar a escala global Firebase no Perfil, em vez de apenas `ScaleSession.lastParseResult`.
+  - `.gitignore` passou a ignorar `**/build/`, removendo artefatos de referência do status.
+- Alterações pendentes já existentes antes desta rodada (`AppUpdateCheckReceiver`, `AppUpdateCheckScheduler`, ajustes em `AppUpdateManager`, `MainActivity`, `AndroidManifest.xml` e `LoginScreen`) foram mantidas e entram no commit final porque o APK testado foi gerado com elas.
+- Versionamento final: `versionCode` 30, `versionName` 1.20.1.
+- APK local: `app/build/outputs/apk/debug/app-debug.apk`, SHA-256 `13b2c6da7f55b86b550130de85257f404209ee0eb9b90447cb71e81b09326190`.
+- Publicação: **não** foi copiado APK para `/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk` e **não** foi atualizado `version.json`.
+- Validação:
+  - `git diff --check` limpo.
+  - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew testDebugUnitTest --no-configuration-cache` — **BUILD SUCCESSFUL**.
+  - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache` — **BUILD SUCCESSFUL**.
+  - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew connectedDebugAndroidTest --no-configuration-cache` — **BUILD SUCCESSFUL**; 3 testes finalizados, 1 smoke test `SKIPPED`.
+- QA manual no emulador `EscalaSOC_API_37`:
+  - Hoje carregou `lvergani`, turno Manhã `07:00 → 13:00`, período `26 jun. - 25 jul. 2026`.
+  - Escala carregou `firebase:soc:soc_202606`, período `26/06/2026 a 25/07/2026`, lista "Quem trabalha nesse dia" e botão "Solicitar troca".
+  - Diálogo de solicitação abriu com colegas reais e foi fechado sem envio.
+  - Alertas mostraram fonte Firebase, analista `lvergani`, 0 críticos.
+  - Perfil mostrou "Escala sincronizada do Firebase", colaborador identificado `lvergani` e conta corporativa conectada.
+  - Plantão abriu sem crash e mostrou "Nenhum plantão publicado para seu time", esperado para os dados atuais.
+  - Logcat filtrado sem `FATAL EXCEPTION` do pacote do app.
+- Próxima etapa: se o time quiser evitar esse fallback no longo prazo, cadastrar e-mails reais em `members.email` via dashboard/administração de membros; por enquanto o fallback por `scaleName` cobre a planilha atual.

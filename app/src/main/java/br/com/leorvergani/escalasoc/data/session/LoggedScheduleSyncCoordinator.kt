@@ -71,10 +71,19 @@ object LoggedScheduleSyncCoordinator {
             val localCollaborators = previous.scale?.collaborators
                 ?: ScaleSession.lastParseResult?.collaborators
                 ?: emptyList()
-            val resolution = LoggedMemberResolver.resolve(
+            val initialResolution = LoggedMemberResolver.resolve(
                 userEmail = userEmail,
                 localCollaborators = localCollaborators
             )
+            val resolution = if (initialResolution.found) {
+                initialResolution
+            } else {
+                LoggedMemberResolver.resolve(
+                    teamId = previous.teamId ?: DefaultTeamId,
+                    userEmail = userEmail,
+                    localCollaborators = localCollaborators
+                )
+            }
             val member = resolution.member
             val teamId = member?.teamId ?: previous.teamId ?: DefaultTeamId
             val scaleName = resolution.scaleName
@@ -142,7 +151,7 @@ object LoggedScheduleSyncCoordinator {
                 } else {
                     null
                 },
-                memberNotFound = !resolution.found,
+                memberNotFound = !resolution.found && scale == null,
                 plantaoMessage = plantaoMessage
             )
 

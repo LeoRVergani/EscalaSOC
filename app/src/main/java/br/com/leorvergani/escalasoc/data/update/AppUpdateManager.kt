@@ -17,6 +17,18 @@ import org.json.JSONObject
 class AppUpdateManager(private val context: Context) {
     private val appContext = context.applicationContext
 
+    /** Só consulta o manifest remoto; não baixa nem instala. Retorna null se já estiver atualizado ou em caso de erro. */
+    fun checkOnly(): AppUpdateManifest? {
+        return try {
+            val manifest = fetchManifest()
+            Log.d(LogTag, "checkOnly: remoto=${manifest.versionCode} local=${BuildConfig.VERSION_CODE}")
+            manifest.takeIf { it.versionCode > BuildConfig.VERSION_CODE }
+        } catch (error: Throwable) {
+            Log.e(LogTag, "Falha ao checar atualização: ${error.message?.summarize()}", error)
+            null
+        }
+    }
+
     fun checkDownloadAndInstall(): AppUpdateResult {
         Log.d(LogTag, "Verificando atualização currentCode=${BuildConfig.VERSION_CODE} currentName=${BuildConfig.VERSION_NAME}")
         return try {

@@ -84,3 +84,48 @@ Resultado: `BUILD SUCCESSFUL` em 1m23s. Warnings restantes são deprecations pr�
 ## Observação de worktree
 
 Antes desta fase já havia alterações não commitadas em AppUpdate/LoginScreen e arquivos novos de AppUpdate. Elas foram preservadas e não fazem parte da implementação da FASE 7j-3.
+
+---
+
+## Complemento em 2026-07-07 — teste real MSAL/Firebase e APK local
+
+Após login corporativo real no emulador, a conta `lvergani@ici.tec.br` autenticou com sucesso via Microsoft Graph (`/me` HTTP 200), mas inicialmente a tela Escala mostrou "Não encontramos sua escala para esta conta". A causa foi a ponte de identidade: os `members`/`schedule_assignments` importados da planilha podem vir sem e-mail, então a resolução apenas por `members.email == userEmail` não encontrava o colaborador real quando não havia cache local.
+
+Correções aplicadas:
+
+- `LoggedScheduleSyncCoordinator`: quando a busca global por e-mail não encontra membro, tenta resolver no time padrão `soc` usando o prefixo do e-mail contra `scaleName`; o aviso `memberNotFound` só aparece se também não houver escala carregada.
+- `ActiveScheduleGateway`: além de `expectedScaleName` e `memberEmail`, seleciona a escala pelo prefixo do e-mail quando ele bate com `schedule_assignments.scaleName` (ex.: `lvergani@ici.tec.br` → `lvergani`).
+- `SettingsScreen`: Perfil passa a preferir `LoggedScheduleSyncCoordinator.state.scale` e mostra "Escala sincronizada do Firebase", fonte `firebase:soc:soc_202606` e colaborador identificado.
+- `.gitignore`: adicionada regra para ignorar diretórios `build/` aninhados, evitando artefatos em `referencias/`.
+
+Também entraram no APK/commit final as alterações de AppUpdate/LoginScreen que já estavam pendentes antes desta rodada, para que o commit corresponda ao APK testado.
+
+Versionamento final do APK local:
+
+- `versionCode = 30`
+- `versionName = "1.20.1"`
+- APK: `app/build/outputs/apk/debug/app-debug.apk`
+- SHA-256: `13b2c6da7f55b86b550130de85257f404209ee0eb9b90447cb71e81b09326190`
+
+Não foi publicado no Dropbox:
+
+- não foi copiado para `/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk`;
+- não foi atualizado `/home/lvergani/Downloads/dropbox_update_scripts/version.json`.
+
+Validação executada:
+
+- `git diff --check` limpo.
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew testDebugUnitTest --no-configuration-cache` — **BUILD SUCCESSFUL**.
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache` — **BUILD SUCCESSFUL**.
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew connectedDebugAndroidTest --no-configuration-cache` — **BUILD SUCCESSFUL**; 3 testes finalizados, 1 smoke test `SKIPPED`.
+
+Teste manual no emulador `EscalaSOC_API_37`:
+
+- Login corporativo real abriu MSAL/Chrome Custom Tab e retornou ao app.
+- Hoje: `lvergani`, Manhã `07:00 → 13:00`, período `26 jun. - 25 jul. 2026`.
+- Escala: período `26/06/2026 a 25/07/2026`, `lvergani`, colegas do dia e botão "Solicitar troca".
+- Solicitação de troca: diálogo abriu com colegas reais e foi fechado sem enviar.
+- Alertas: fonte Firebase `firebase:soc:soc_202606`, analista `lvergani`, 0 críticos.
+- Perfil: conta corporativa conectada e resumo da escala Firebase correto.
+- Plantão: sem crash; exibiu "Nenhum plantão publicado para seu time", estado esperado para o dado atual.
+- Logcat filtrado sem `FATAL EXCEPTION` do pacote `br.com.leorvergani.escalasoc`.

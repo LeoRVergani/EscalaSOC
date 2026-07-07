@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import br.com.leorvergani.escalasoc.data.admin.AdminDropboxRepository
 import br.com.leorvergani.escalasoc.data.admin.AdminStateStorage
+import br.com.leorvergani.escalasoc.data.update.AppUpdateCheckScheduler
 import br.com.leorvergani.escalasoc.ui.auth.AuthGate
 import br.com.leorvergani.escalasoc.ui.theme.EscalaSocTheme
 
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        AppUpdateCheckScheduler(applicationContext).scheduleIfNeeded()
 
         setContent {
             EscalaSocTheme {

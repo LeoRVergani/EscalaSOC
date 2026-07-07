@@ -30,6 +30,10 @@
             android:name=".data.notifications.ShiftNotificationReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".data.update.AppUpdateCheckReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

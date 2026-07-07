@@ -68,6 +68,7 @@ import br.com.leorvergani.escalasoc.data.notifications.suggestedPauseTimes
 import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
 import br.com.leorvergani.escalasoc.data.notifications.NotificationSettings
 import br.com.leorvergani.escalasoc.data.notifications.PauseWindowShiftTypes
+import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.session.UserSessionStorage
@@ -110,7 +111,15 @@ fun SettingsScreen(
     onOpenSwap: () -> Unit = {},
     onOpenFirebaseImport: () -> Unit = {}
 ) {
-    val result = ScaleSession.lastParseResult
+    val globalScheduleState = LoggedScheduleSyncCoordinator.state
+    val localResult = ScaleSession.lastParseResult
+    val result = globalScheduleState.scale ?: localResult
+    val selectedCollaborator = globalScheduleState.scaleName ?: ScaleSession.selectedCollaborator
+    val profileSource = if (globalScheduleState.scale != null) {
+        "Escala sincronizada do Firebase"
+    } else {
+        "Escala salva no dispositivo"
+    }
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val coordinator = remember(context) { ScaleSessionCoordinator(context) }
@@ -127,7 +136,7 @@ fun SettingsScreen(
     fun updateNotificationSettings(settings: NotificationSettings) {
         notificationSettings = settings
         notificationPreferences.save(settings)
-        notificationScheduler.reschedule(ScaleSession.lastParseResult)
+        notificationScheduler.reschedule(result)
     }
 
     ScreenContainer {
@@ -155,11 +164,11 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Perfil selecionado", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                         Text(result.selectedCollaborator.orEmpty(), color = SocOnSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Escala salva no dispositivo", color = SocTertiary, style = MaterialTheme.typography.labelMedium)
+                        Text(profileSource, color = SocTertiary, style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Text("Período: ${result.periodStart} a ${result.periodEnd}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Text("Arquivo: ${result.fileName}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Fonte: ${result.fileName}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
             IdentifiedCollaboratorCard()
@@ -182,15 +191,15 @@ fun SettingsScreen(
 
         NotificationSettingsCard(
             settings = notificationSettings,
-            selectedCollaborator = ScaleSession.selectedCollaborator,
+            selectedCollaborator = selectedCollaborator,
             referenceShift = referenceShift,
             isToday = todayShift != null,
             onSettingsChange = { updateNotificationSettings(it) },
-            onReschedule = { notificationScheduler.reschedule(ScaleSession.lastParseResult) }
+            onReschedule = { notificationScheduler.reschedule(result) }
         )
         PauseSettingsCard(
             settings = notificationSettings,
-            selectedCollaborator = ScaleSession.selectedCollaborator,
+            selectedCollaborator = selectedCollaborator,
             referenceShift = referenceShift,
             isToday = todayShift != null,
             onSettingsChange = { updateNotificationSettings(it) }
@@ -200,7 +209,7 @@ fun SettingsScreen(
             referenceShift = referenceShift,
             isToday = todayShift != null
         )
-        result?.let { currentResult ->
+        localResult?.let { currentResult ->
             LocalStorageCard(result = currentResult, onClear = { coordinator.clearLocalScale() })
         }
         AppUpdateCard(

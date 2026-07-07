@@ -6,6 +6,7 @@ import br.com.leorvergani.escalasoc.domain.model.PlantaoData
 import br.com.leorvergani.escalasoc.domain.model.PlantaoShift
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
+import java.text.Normalizer
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.TextStyle
@@ -57,10 +58,13 @@ object ActiveScheduleGateway {
                 if (assignments.isEmpty()) return@withContext null
 
                 val normalizedEmail = userEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+                val emailPrefix = normalizedEmail?.substringBefore("@")?.takeIf { it.isNotBlank() }
                 val targetName = expectedScaleName?.trim()?.takeIf { name ->
                     name.isNotBlank() && assignments.any { it.matchesScaleName(name) }
                 } ?: normalizedEmail?.let { email ->
                     assignments.firstOrNull { it.memberEmail?.trim()?.lowercase() == email }?.scaleName
+                } ?: emailPrefix?.let { prefix ->
+                    assignments.firstOrNull { it.matchesScaleName(prefix) || it.scaleName.normalizedKey() == prefix.normalizedKey() }?.scaleName
                 } ?: fallbackCollaborator?.trim()?.takeIf { name ->
                     name.isNotBlank() && assignments.any { it.matchesScaleName(name) }
                 } ?: return@withContext null
@@ -201,6 +205,12 @@ object ActiveScheduleGateway {
 
     private fun ScheduleAssignment.matchesScaleName(targetName: String): Boolean =
         scaleName.equals(targetName, ignoreCase = true)
+
+    private fun String.normalizedKey(): String {
+        val withoutAccents = Normalizer.normalize(this, Normalizer.Form.NFD)
+            .replace(Regex("""\p{Mn}+"""), "")
+        return withoutAccents.lowercase(Locale.ROOT).trim().replace(Regex("""\s+"""), "")
+    }
 
     private const val LogTag = "EscalaSOCFirebase"
 }
