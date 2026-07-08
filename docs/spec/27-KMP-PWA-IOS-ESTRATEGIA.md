@@ -14,10 +14,13 @@ Funcionalidades atuais relevantes para uma futura estrategia multiplataforma:
 - login Microsoft via MSAL;
 - LoginGate obrigatorio antes do uso do app;
 - identidade travada pelo usuario logado;
-- leitura Firebase por `teamId`/`member`;
+- Firebase como fonte estruturada de escala, membros, times e plantao;
+- escala por time, com leitura por `teamId`/`member`;
+- sync global pos-login;
+- cache local da escala Firebase para abrir rapido e resistir a falhas de rede;
 - importacao XLS;
 - publicacao Firebase;
-- plantao;
+- plantao por `teamId`;
 - alertas;
 - troca de escala;
 - dashboard web separado em React/Vite;
@@ -33,7 +36,8 @@ O objetivo futuro e evoluir o produto para:
 - criar uma experiencia Web/PWA para uso antes das lojas;
 - criar iOS em fase posterior;
 - reaproveitar o maximo possivel de logica em Kotlin;
-- evitar reescrever regra de negocio em multiplas linguagens.
+- evitar reescrever regra de negocio em multiplas linguagens;
+- evitar reescrita total do app funcional.
 
 Kotlin Multiplatform nao deve ser tratado como "big bang rewrite". A migracao recomendada e gradual: primeiro documentar, depois fazer laboratorio isolado, depois extrair modelos e regras puras, e so entao integrar com o app real.
 
@@ -93,7 +97,9 @@ O primeiro alvo de compartilhamento deve ser logica pura, sem SDK de plataforma.
 - resumo da semana;
 - proximo turno;
 - selecao por usuario logado;
+- logica `email -> member -> teamId -> escala`;
 - logica `member.email -> teamId -> scaleName`;
+- filtros por tecnico/time;
 - filtros de escala por membro/time;
 - mapeamento de status.
 
@@ -118,6 +124,8 @@ Esses contratos devem ser interfaces multiplataforma. As implementacoes concreta
 - notificacoes Android;
 - file picker Android;
 - leitura de arquivos locais Android;
+- XLS local;
+- update APK;
 - update APK/Dropbox;
 - permissoes Android;
 - UI atual Jetpack Compose, ate haver migracao controlada.
@@ -128,6 +136,7 @@ Esses contratos devem ser interfaces multiplataforma. As implementacoes concreta
 - Firebase iOS ou implementacao propria;
 - notificacoes iOS;
 - file picker iOS;
+- iOS/Xcode;
 - publicacao na App Store.
 
 ### Web/PWA
@@ -135,7 +144,7 @@ Esses contratos devem ser interfaces multiplataforma. As implementacoes concreta
 - Firebase JS SDK ou API web;
 - login Microsoft/Firebase Web;
 - `manifest.json`;
-- service worker;
+- PWA service worker;
 - IndexedDB/localStorage/cache;
 - browser file picker;
 - limitacoes de navegador.
@@ -211,7 +220,7 @@ Desvantagens:
 - regras em TypeScript continuam duplicadas ate haver compartilhamento formal;
 - nao reaproveita UI Kotlin/Compose.
 
-Uso recomendado: web/PWA administrativo no curto prazo.
+Uso recomendado: web/PWA administrativo no curto prazo. O dashboard React deve permanecer como a opcao web administrativa mais segura enquanto Compose Web/Wasm amadurece em POC.
 
 ### Recomendacao
 
@@ -229,7 +238,7 @@ Pontos obrigatorios antes de iniciar:
 - decisao sobre autenticacao Microsoft no iOS;
 - decisao sobre Firebase iOS ou API propria;
 - estrategia de notificacao iOS;
-- conta Apple Developer paga para publicacao na App Store, salvo eventual isencao aplicavel;
+- publicacao futura na App Store, com conta Apple Developer paga salvo eventual isencao aplicavel;
 - logica compartilhada ja estabilizada em `commonMain`.
 
 Nao tentar iOS antes de estabilizar modelos, regras e contratos compartilhados. O primeiro app iOS deve ser minimo: login, leitura de escala e uma tela simples, nao paridade completa.
@@ -243,10 +252,9 @@ Nao tentar iOS antes de estabilizar modelos, regras e contratos compartilhados. 
 | 9c | Extrair modelos e regras puras para `shared/commonMain`. |
 | 9d | Portar regras de alertas e resumo da semana para `commonMain`. |
 | 9e | Criar contratos de repository em `commonMain`. |
-| 9f | Criar implementacao Android usando o codigo atual por tras dos contratos. |
-| 9g | POC Web/Wasm com tela simples: login fake ou mock, lista de escala, calendario simples, sem MSAL real. |
-| 9h | PWA real: `manifest.json`, service worker, cache offline e build web. |
-| 9i | Estudo iOS: app minimo, login e leitura Firebase. |
+| 9f | POC Web/Wasm com tela simples: login fake ou mock, lista de escala, calendario simples, sem MSAL real. |
+| 9g | PWA real: `manifest.json`, service worker, cache offline e build web. |
+| 9h | Estudo iOS: app minimo, login e leitura Firebase. |
 
 Cada fase precisa ser pequena, revisavel e reversivel. Nenhuma fase 9 deve remover Dropbox, dashboard React, app Android atual, MSAL, Firebase Android SDK ou parser XLS sem spec propria e confirmacao explicita.
 
