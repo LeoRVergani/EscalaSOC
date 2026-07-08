@@ -1,0 +1,401 @@
+# Spec: Notificações, cache e sync incremental no Android
+
+> Este documento é **spec-only**. Nenhuma fase aqui descrita autoriza
+> alterar código, Gradle, Firebase Console, versionCode/versionName, ou
+> gerar APK. É complementar às specs 22/23 (segurança/auth) e 30 (decisão
+> Firebase Auth) — aqui o foco é UX de notificação e eficiência de
+> sincronização, não autenticação.
+
+## 0. Correção importante antes de tudo: parte disto já existe
+
+Antes de propor fases novas, uma auditoria de código encontrou que **duas
+das cinco funcionalidades pedidas já estão implementadas**, com um padrão
+diferente do que este documento originalmente cogitava (WorkManager) —
+usam `AlarmManager`. Isso muda o que as fases futuras precisam
+efetivamente construir:
+
+- **Notificação de nova versão do app: já existe.**
+  `data/update/AppUpdateCheckScheduler.kt` + `AppUpdateCheckReceiver.kt`
+  já rechecam `version.json` a cada 24h via `AlarmManager.set(RTC_WAKEUP,
+  ...)` (auto-reagendando), comparam `versionCode` remoto vs.
+  `BuildConfig.VERSION_CODE`, e postam uma notificação real no canal
+  `"app_updates"` ("Atualização disponível") que abre `MainActivity` ao
+  tocar. **O requisito (A) da seção 2 já está resolvido em produção.**
+- **Lembretes de turno já existem** (não pedido explicitamente aqui, mas
+  relevante para não colidir): `data/notifications/NotificationScheduler.kt`
+  + `ShiftNotificationReceiver.kt` agendam alarmes por dia (até 21 dias à
+  frente, limite de 512 alarmes) no canal `"shift_reminders"`, disparados a
+  cada recarga de cache (`LoggedScheduleSyncCoordinator.reschedule(scale)`).
+- **`POST_NOTIFICATIONS` (Android 13+) já é solicitado** em tempo de
+  execução, em `MainActivity.kt`.
+- **Nenhum `WorkManager`/`PeriodicWorkRequest` existe hoje** — toda a
+  infraestrutura de agendamento atual é `AlarmManager`. Adicionar
+  WorkManager (seção 7) seria, portanto, uma dependência genuinamente
+  nova, não uma troca de uma coisa já presente.
+- **Nenhum Firebase Cloud Messaging (FCM)** existe hoje — confirmado
+  ausente em `app/build.gradle.kts` e `gradle/libs.versions.toml`.
+
+O resto deste documento assume esse estado real. O plano de fases (seção 9)
+foi ajustado para não repetir o que já está pronto.
+
+## 1. Problemas atuais
+
+- Cache local já existe (`LoggedScheduleCacheStorage`), mas é um **snapshot
+  único e inteiro** em `SharedPreferences` (uma chave, um blob JSON com
+  `member`, `team`, `teamId`, `scaleName`, `scale` completo, `assignments`,
+  `plantao`, `lastSyncAt`) — sem versionamento por campo/dia. Todo
+  `refresh()` é sempre um **full sync**: não existe hoje o conceito de
+  "buscar só o que mudou".
+- O botão de atualizar (`CalendarScreen`/`PlantaoScreen`) já existe e já
+  usa um `Mutex` para não disparar sincronizações simultâneas — mas sempre
+  refaz a leitura completa do Firestore, mesmo se nada mudou.
+- Usuário **não é avisado** quando a própria escala muda (ex.: coordenador
+  move um turno de Manhã para Tarde) — hoje só descobre abrindo o app.
+- Usuário **não é avisado** de eventos de troca de escala (nova
+  solicitação recebida, aceite/recusa, aprovação/recusa do responsável) —
+  a tela de Solicitações (`ShiftSwapScreen`) só carrega dados ao abrir
+  (`LaunchedEffect(email)`), sem polling nem listener, e não há badge de
+  pendências na navegação.
+- App já lida bem com offline no sentido de "cair para o cache" (
+  `fallbackFrom` no coordinator), mas isso não é o mesmo que sync
+  incremental — é só resiliência a falha de rede, não economia de leitura.
+- Notificação de versão nova **já existe** (ver seção 0) — o problema aqui
+  não é "criar", é eventualmente reavaliar se deve migrar de AlarmManager
+  para WorkManager junto com o resto, ou deixar como está.
+
+## 2. Requisitos
+
+### A) Nova versão — já implementado, ver seção 0
+
+Nenhuma ação nova necessária aqui além de, no futuro, decidir se vale
+migrar `AppUpdateCheckScheduler` de `AlarmManager` para `WorkManager` por
+consistência com o resto (não obrigatório).
+
+### B) Troca de escala
+
+- avisar quando houver nova solicitação para o usuário (ele é o `target`);
+- avisar quando outra pessoa aceitar/recusar (ele é o `requester`);
+- avisar quando o responsável aprovar/recusar (ele é `requester` ou
+  `target`, dependendo do fluxo já modelado em `ShiftSwapRequestStatus`);
+- ao tocar, abrir a tela de Solicitações/Trocas (`ShiftSwapScreen`), já
+  existente.
+- **Gap real hoje**: nenhum mecanismo detecta essas mudanças fora de abrir
+  a tela manualmente — precisa de uma checagem periódica (seção 7) que
+  compare o estado das solicitações do usuário contra a última checagem.
+
+### C) Alteração da escala
+
+Exemplo do enunciado: usuário trabalharia quinta de manhã; coordenador
+mudou para quinta à tarde; app deve notificar "Sua escala de quinta mudou
+de Manhã para Tarde"; ao abrir, mostrar detalhe; usuário pode clicar em
+"Entendi"; registrar localmente que reconheceu.
+
+- **Gap real hoje**: `schedule_assignments` não tem histórico de mudança
+  nem campo de quem/quando alterou; o app não compara "o que eu tinha em
+  cache" com "o que veio agora" turno a turno — só sobrescreve tudo.
+  Precisa de: (1) o dashboard gerar um registro de mudança (seção 3), e
+  (2) o app comparar/exibir/reconhecer esse registro.
+
+### D) Cache
+
+- abrir o app deve mostrar o cache imediatamente — **já funciona assim**
+  hoje (`restoreCachedOrLocal()` é chamado antes de qualquer rede, a
+  partir de `AuthGate.kt`);
+- Firebase atualiza depois, se necessário — **já acontece** (`refresh()`
+  automático pós-auth);
+- sem internet, manter cache — **já funciona** (`fallbackFrom`);
+- não ficar em loading infinito — **já é o comportamento atual**, mas vale
+  reforçar como requisito não-regressivo para qualquer mudança futura.
+- **Gap real**: o cache guarda um snapshot completo, não metadados leves
+  que permitam decidir "preciso baixar de novo?" sem já ter baixado tudo.
+
+### E) Sync incremental
+
+- se nada mudou, não baixar tudo — depende de um metadado leve de versão
+  (seção 3) que hoje não existe em `schedule_periods`;
+- se só um dia mudou, atualizar só aquele dia quando possível — depende de
+  `schedule_change_events` (seção 3) ou de uma query filtrada por
+  `updatedAt` em `schedule_assignments` (precisa do campo, que hoje não
+  existe consistentemente);
+- se mudou o período inteiro, baixar tudo de novo — isso já é o
+  comportamento atual (é o único modo que existe).
+
+## 3. Modelo recomendado (proposta — não implementar ainda)
+
+Campos novos sugeridos em `schedule_periods`:
+
+```
+version: number
+updatedAt: timestamp
+changeVersion?: number
+```
+
+Campos novos sugeridos em `schedule_assignments`:
+
+```
+updatedAt: timestamp
+updatedBy: string
+changeReason?: string
+```
+
+Nova coleção sugerida: `schedule_change_events`
+
+```
+eventId
+teamId
+periodId
+memberEmail
+scaleName
+assignmentId
+date
+oldShiftName
+newShiftName
+oldStartDateTime
+newStartDateTime
+message
+createdAt
+createdBy
+acknowledgedBy?: string[]
+acknowledgedAt?: timestamp
+type: "SCHEDULE_CHANGED"
+```
+
+Nova coleção opcional: `user_notifications`
+
+```
+notificationId
+teamId
+targetEmail
+targetScaleName
+type: APP_UPDATE | SCHEDULE_CHANGED | SWAP_REQUEST | SWAP_ACCEPTED | SWAP_APPROVED | SWAP_REJECTED
+title
+message
+entityId
+read
+acknowledged
+createdAt
+expiresAt
+```
+
+**Observação**: essas coleções/campos pertencem ao domínio do dashboard
+(FASE 8d em diante, repositório separado). Quem passaria a **gravar**
+`schedule_change_events`/`user_notifications` seria o fluxo de publicação
+do dashboard (ex.: ao publicar um período, diffar contra o período ativo
+anterior e gerar os eventos) — não o app Android. O Android seria só
+**leitor** dessas coleções. Nenhuma escrita foi implementada em nenhum dos
+dois repositórios nesta fase.
+
+## 4. Estratégia de cache local
+
+Estado local recomendado, evoluindo o que já existe em
+`LoggedScheduleCacheStorage` (que hoje já tem `member`, `teamId`,
+`scaleName`, `scale`, `scheduleAssignments`, `plantao`, `lastSyncAt`):
+
+Campos novos a **adicionar** (não substituem os atuais):
+
+```
+activePeriodId
+scheduleVersion       // espelha schedule_periods.version
+scheduleUpdatedAt     // espelha schedule_periods.updatedAt
+onCallPeriodId
+onCallUpdatedAt
+lastFullSyncAt
+lastDeltaSyncAt
+lastNotificationCheckAt
+```
+
+Regra proposta:
+
+1. Renderizar o cache imediatamente (já é o comportamento hoje).
+2. Depois, verificar metadados leves (`schedule_periods.version`/
+   `updatedAt` do período ativo) — uma leitura pequena, não a escala
+   inteira.
+3. Se `version` bate com o cache, não baixar `schedule_assignments`.
+4. Se `version` mudou, buscar `schedule_change_events` (ou assignments
+   com `updatedAt` maior que `lastDeltaSyncAt`) em vez do período inteiro,
+   quando possível.
+5. Se não for possível resolver por delta (ex.: mudança estrutural grande,
+   ou o app não tem certeza de estar sincronizado), cair para full sync —
+   o comportamento atual de `refresh()` continua sendo o fallback seguro.
+
+## 5. Estratégia de sync
+
+Funções futuras propostas (nomes ilustrativos, não é assinatura final):
+
+```
+checkForAppUpdate()                          // já existe hoje, via AppUpdateCheckScheduler
+syncLoggedUserSchedule(forceFull: Boolean = false)
+checkScheduleDelta()
+fetchChangedAssignmentsSince(lastSyncAt)
+fetchUserNotificationsSince(lastCheckAt)
+acknowledgeNotification(notificationId)
+acknowledgeScheduleChange(eventId)
+```
+
+Regras:
+
+- botão "Atualizar" continua chamando o equivalente a
+  `syncLoggedUserSchedule(forceFull=false)` — tenta delta primeiro, cai
+  para full se necessário; não deve ficar "menos confiável" do que o
+  `refresh()` atual;
+- se a sincronização falhar, mantém o cache (comportamento já existente,
+  `fallbackFrom`);
+- full sync só quando necessário (delta indisponível ou mudança grande
+  detectada);
+- não disparar várias sincronizações simultâneas — reaproveitar o padrão
+  de `Mutex` que `LoggedScheduleSyncCoordinator` já usa hoje.
+
+## 6. Notificações Android
+
+Confirmado hoje: `POST_NOTIFICATIONS` já é pedido em tempo de execução
+(`MainActivity.kt`); já existem dois canais (`"app_updates"`,
+`"shift_reminders"`) usando `AlarmManager` + `NotificationCompat` +
+`PendingIntent` para abrir a tela certa. O padrão a seguir para os canais
+novos é o mesmo já em uso, não um mecanismo diferente:
+
+Canais propostos (novos):
+
+- `schedule_changes` — para o requisito (C);
+- `shift_swaps` — para o requisito (B).
+
+Canais já existentes (não recriar, não colidir):
+
+- `app_updates` (já existe);
+- `shift_reminders` (já existe, não fazia parte do pedido original mas
+  precisa ser considerado para não duplicar infraestrutura).
+
+Regras gerais (consistentes com o que já é feito hoje):
+
+- `NotificationChannel` por tipo, canal criado uma vez (idempotente);
+- payload da notificação simples, sem dados sensíveis demais (nome do
+  turno, data, e um resumo — não payloads inteiros de escala);
+- `PendingIntent` abrindo a tela correta (`ShiftSwapScreen` para B,
+  detalhe da escala para C, já é o padrão usado em `app_updates`).
+
+## 7. WorkManager
+
+Hoje **não existe** `WorkManager` no projeto (confirmado: sem dependência
+`work-runtime` em `app/build.gradle.kts` nem em `gradle/libs.versions.toml`).
+Adicionar seria uma dependência nova, não uma troca de algo já presente —
+isso é um ponto de atenção explícito para quem revisar/aprovar a fase de
+implementação (viola, à primeira vista, "não adicionar dependências", mas
+essa restrição é desta spec docs-only; uma fase de implementação futura
+precisará decidir e aprovar essa dependência especificamente).
+
+Proposta (não implementar ainda):
+
+- usar `WorkManager` para checagem periódica combinada (troca de escala +
+  eventos de alteração de escala), em vez de expandir mais
+  `AlarmManager` para esses dois novos casos;
+- mínimo prático de 15 minutos entre checagens (limite do próprio
+  `WorkManager` para `PeriodicWorkRequest`);
+- respeitar bateria/rede (`Constraints` de rede disponível, não exigir
+  carregando/idle a menos que necessário);
+- **não** usar listener realtime permanente em background — só checagem
+  leve e periódica;
+- a checagem deve ser leve: `version.json` (redundante com o
+  `AppUpdateCheckScheduler` atual — decidir se migra ou mantém os dois em
+  paralelo), notificações/eventos do usuário (`user_notifications`ou
+  `schedule_change_events` filtrados por e-mail/teamId), e metadata de
+  `schedule_periods` (só `version`/`updatedAt`, não os assignments).
+
+**Não implementar nesta fase.** Se/quando implementado, decidir
+explicitamente se os agendamentos existentes (`shift_reminders`,
+`app_updates`) migram para `WorkManager` também, ou continuam em
+`AlarmManager` — não é obrigatório unificar, mas rodar dois mecanismos de
+agendamento em paralelo aumenta a superfície de manutenção.
+
+## 8. FCM futuro
+
+Confirmado ausente hoje. Fica para fase futura, pelo mesmo motivo já
+documentado na spec 23 (`docs/spec/23-FIREBASE-AUTH-MSAL-VIABILIDADE.md`):
+FCM é melhor para notificação quase instantânea, mas disparo automático
+seguro (ex.: notificar todo o time quando o coordenador publica) precisa de
+alguma lógica confiável do lado do servidor (Cloud Function, Cloud Run, ou
+o próprio dashboard fazendo o trabalho de "quem precisa ser notificado" de
+forma auditável) — mais complexidade e possivelmente custo (plano Blaze),
+que este documento não recomenda assumir agora. Começar com WorkManager +
+eventos no Firestore (polling leve) é suficiente para o volume atual do
+time.
+
+## 9. Plano de fases
+
+- **FASE 7k-0** — este documento (spec docs-only).
+- ~~FASE 7k-1 — notificação de nova versão~~ **já existe** (ver seção 0);
+  removida do plano como "a fazer". Se necessário, uma fase futura pode
+  revisar/consolidar esse fluxo junto com os canais novos, mas não é um
+  gap a resolver.
+- **FASE 7k-2** — melhorar cache local (campos novos da seção 4) e um
+  primeiro sync incremental básico: checagem de `schedule_periods.version`
+  antes de baixar assignments completos, mantendo full sync como
+  fallback.
+- **FASE 7k-3** — `schedule_change_events` (lado dashboard: gerar; lado
+  Android: ler, exibir, "Entendi") e notificação de alteração de escala
+  (canal `schedule_changes`).
+- **FASE 7k-4** — notificações de troca de escala (canal `shift_swaps`),
+  cobrindo os três eventos da seção 2(B).
+- **FASE 7k-5** — introduzir `WorkManager` para as checagens periódicas de
+  7k-3/7k-4 (e decidir se `app_updates`/`shift_reminders` migram junto).
+- **FASE 7k-6** — avaliar FCM, só se o volume/latência justificar o custo
+  extra de infraestrutura.
+
+## 10. Riscos
+
+- Notificação pode não aparecer sem permissão no Android 13+ — mitigado
+  parcialmente: `POST_NOTIFICATIONS` já é solicitado hoje, mas o usuário
+  pode negar; qualquer fluxo novo de notificação precisa lidar com a
+  permissão negada sem quebrar o resto do app (já é o padrão dos canais
+  existentes, mas precisa ser mantido nos novos).
+- `WorkManager` não é instantâneo — mínimo de ~15 min entre execuções;
+  não serve para "avisar na hora", só para "avisar em breve".
+- Rodar `AlarmManager` (existente) e `WorkManager` (novo) em paralelo
+  aumenta a superfície de manutenção e pode confundir debugging de "por
+  que essa notificação não chegou" — decisão explícita necessária na FASE
+  7k-5 sobre unificar ou não.
+- Firestore listeners em tempo real (não recomendados nesta spec) podem
+  gastar leitura/bateria se usados errado — por isso a recomendação
+  explícita de não usá-los agora (seção 11).
+- Sem Firebase Auth no Android (spec 30), Firestore Rules restritivas
+  continuam pausadas — qualquer leitura nova (`schedule_change_events`,
+  `user_notifications`) roda sob o mesmo modelo de acesso client-side
+  atual, sem proteção adicional de rules até essa decisão avançar.
+- Notificações não devem carregar dados sensíveis demais no payload —
+  título/mensagem curtos, sem dump de dados pessoais de terceiros (ex.: a
+  notificação de troca de escala não deveria expor detalhes de outra
+  pessoa além do necessário para identificar a solicitação).
+- Comparar a escala inteira localmente (turno a turno) pode ser pesado se
+  feito sempre, especialmente em dispositivos mais fracos — por isso a
+  ênfase em basear a decisão de "precisa comparar?" num campo de versão
+  leve (`schedule_periods.version`) antes de qualquer comparação
+  turno-a-turno.
+- Adicionar WorkManager é uma dependência Gradle nova (confirmado ausente
+  hoje) — precisa de aprovação explícita numa fase de implementação, não
+  está implícito neste documento docs-only.
+
+## 11. Recomendação
+
+- Não usar listener realtime permanente agora.
+- Não usar FCM agora.
+- Não recriar a notificação de nova versão — ela já existe; só revisar se
+  fizer sentido, como parte de uma consolidação futura, não como um gap.
+- Começar pela seção 4 (cache com metadados leves) e um sync incremental
+  básico (FASE 7k-2), que já entrega o benefício de "não baixar tudo toda
+  hora" sem depender de nenhuma coleção nova.
+- Dashboard deve, no futuro, ser quem cria os eventos pequenos de
+  alteração (`schedule_change_events`) — é o lado que já sabe o que mudou
+  no momento da publicação; o Android não deveria tentar inferir isso
+  sozinho comparando snapshots.
+- App deve baixar apenas delta quando possível; manter full sync como
+  fallback confiável (é o comportamento de hoje, não deve regredir).
+- Introduzir `WorkManager` só quando houver de fato uma checagem periódica
+  nova para rodar (FASE 7k-3/7k-4) — não adicionar a dependência
+  antecipadamente "por via das dúvidas".
+
+## Regras desta tarefa
+
+- somente documentação — nenhum código, Gradle, dependência, Firebase
+  Console, versionCode/versionName ou APK foi alterado ou gerado;
+- não mexer no dashboard nem no KMP Lab (repositórios separados, só
+  referenciados aqui para contexto);
+- não alterar `LoggedScheduleCacheStorage.kt`, `AppUpdateManager.kt`,
+  `NotificationScheduler.kt` ou qualquer outro arquivo de código.
