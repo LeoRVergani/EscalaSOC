@@ -7,7 +7,7 @@
 
 ## 1. Objetivo
 
-Evoluir o laboratorio KMP paralelo `EscalaICI-KMP-Lab` para uma versao demonstravel do app, com visual mais proximo do produto real, importacao de arquivo XLS e execucao Web/Wasm no navegador.
+Evoluir o laboratorio KMP paralelo `EscalaICI-KMP-Lab` para uma versao demonstravel do app, com visual o mais fiel possivel ao app Android atual, importacao de arquivo XLS e execucao Web/Wasm no navegador.
 
 Essa versao deve servir para apresentacao interna e validacao de viabilidade tecnica, sem substituir o app Android atual e sem tocar no dashboard React.
 
@@ -30,7 +30,7 @@ Nao alterar:
 - fluxo de atualizacao APK/Dropbox;
 - versao do app Android principal.
 
-O laboratorio pode ter seus proprios arquivos, dependencias, parser experimental e UI propria.
+O laboratorio pode ter seus proprios arquivos, dependencias, parser experimental e UI propria, mas a UI deve copiar a aparencia e a organizacao do app Android atual sempre que isso for viavel sem mover codigo.
 
 ## 3. O que ja existe
 
@@ -77,6 +77,7 @@ Validacoes ja registradas no README do laboratorio:
 A spec 27 cobre estrategia ampla, mas ainda nao detalha uma POC apresentavel com:
 
 - visual mais parecido com o app real;
+- paridade visual com o app Android atual para apresentacao;
 - importacao de XLS dentro do laboratorio KMP;
 - browser file picker para Web/Wasm;
 - parser XLS experimental separado do parser Android real;
@@ -92,6 +93,8 @@ Esta spec preenche essa lacuna.
 Criar uma versao do laboratorio com:
 
 - tela inicial com identidade visual `Escala ICI`;
+- visual alinhado ao app Android atual;
+- navegacao inferior parecida com `Hoje`, `Escala`, `Importar`, `Alertas` e `Perfil`;
 - card `Hoje`;
 - card `Proximo turno`;
 - resumo da semana;
@@ -104,7 +107,31 @@ Criar uma versao do laboratorio com:
 - mensagens claras de erro/limite para arquivos nao suportados;
 - Web/Wasm rodando localmente para apresentacao.
 
-## 6. Fora do escopo
+## 6. Paridade visual com o Android atual
+
+A POC deve mirar uma experiencia visual praticamente identica ao app Android atual, dentro dos limites do Compose Multiplatform.
+
+Elementos a reproduzir:
+
+- nome `Escala ICI`;
+- paleta escura/verde-azulada usada no app atual;
+- cards arredondados e hierarquia visual dos cards do Android;
+- tela `Hoje` com usuario, proximo turno, clima quando mockado, resumo da semana e eventos;
+- abas inferiores `Hoje`, `Escala`, `Importar`, `Alertas`, `Perfil`;
+- lista/resumo semanal com dias e letras de turno;
+- textos e rotulos em portugues iguais ou muito proximos;
+- estados vazios e mensagens de erro no mesmo tom do app;
+- visual responsivo no navegador, sem parecer dashboard administrativo.
+
+Regras importantes:
+
+- nao copiar arquivos de UI do app principal;
+- nao mover componentes Compose do Android real;
+- recriar no laboratorio apenas o necessario para demonstracao;
+- quando houver diferenca entre Android e Web/Wasm, priorizar consistencia visual na apresentacao;
+- documentar no README do laboratorio qualquer divergencia visivel.
+
+## 7. Fora do escopo
 
 Nao fazer nesta POC:
 
@@ -122,7 +149,7 @@ Nao fazer nesta POC:
 - iOS compilavel;
 - migracao do app Android real para KMP.
 
-## 7. Estrategia de XLS
+## 8. Estrategia de XLS
 
 O parser XLS do app Android real nao deve ser movido agora.
 
@@ -154,7 +181,7 @@ Risco: reduz o impacto da demo, porque nao prova importacao XLS direta.
 
 Recomendacao inicial: tentar a Opcao A. Se Web/Wasm bloquear leitura XLS por biblioteca, documentar limite e usar Opcao B apenas como fallback.
 
-## 8. Bibliotecas e viabilidade tecnica
+## 9. Bibliotecas e viabilidade tecnica
 
 Antes de implementar, avaliar no laboratorio:
 
@@ -171,7 +198,7 @@ Decisao esperada:
 - parser em `commonMain` somente se a biblioteca for realmente multiplataforma;
 - caso contrario, parser experimental duplicado por plataforma ou conversao intermediaria.
 
-## 9. Modelo minimo para a demo
+## 10. Modelo minimo para a demo
 
 Adicionar ou evoluir no laboratorio:
 
@@ -185,13 +212,14 @@ Adicionar ou evoluir no laboratorio:
 
 Esses modelos ainda nao precisam ser os modelos oficiais finais da FASE 9c real. Eles devem ser pequenos e voltados para a demonstracao.
 
-## 10. UI esperada
+## 11. UI esperada
 
 Tela principal:
 
 - cabecalho `Escala ICI`;
 - identificacao do usuario demonstrativo;
 - time demonstrativo;
+- bottom navigation com `Hoje`, `Escala`, `Importar`, `Alertas`, `Perfil`;
 - card `Hoje`;
 - card `Proximo turno`;
 - card `Resumo da semana`;
@@ -209,14 +237,16 @@ Tela/painel de importacao:
 - botao `Usar dados importados`;
 - botao `Voltar para mock`.
 
-## 11. Criterios de aceite
+## 12. Criterios de aceite
 
 A POC sera considerada apresentavel quando:
 
 - Android do laboratorio compilar;
 - Web/Wasm do laboratorio compilar;
 - Web/Wasm abrir no navegador local;
+- UI estiver visualmente alinhada ao app Android atual;
 - UI nao parecer apenas uma tela tecnica de teste;
+- navegacao inferior e telas principais existirem no laboratorio;
 - mock inicial funcionar sem arquivo;
 - importacao XLS funcionar em pelo menos uma plataforma do laboratorio;
 - se a importacao XLS nao funcionar no Web/Wasm, a limitacao estiver documentada e houver fallback;
@@ -224,7 +254,7 @@ A POC sera considerada apresentavel quando:
 - nenhum arquivo do dashboard React for alterado;
 - README do laboratorio explicar como rodar a apresentacao.
 
-## 12. Comandos esperados
+## 13. Comandos esperados
 
 Android:
 
@@ -248,12 +278,12 @@ URL esperada:
 http://localhost:8080/
 ```
 
-## 13. Plano sugerido
+## 14. Plano sugerido
 
 | Fase | Escopo |
 |---|---|
 | 9c-0 | Criar esta spec de POC apresentavel. |
-| 9c-1 | Melhorar visual do KMP Lab com layout de apresentacao. |
+| 9c-1 | Recriar no KMP Lab o visual do app Android atual para apresentacao. |
 | 9c-2 | Criar modelos minimos de importacao no `commonMain`. |
 | 9c-3 | Implementar file picker Android no laboratorio. |
 | 9c-4 | Implementar file picker Web/Wasm no laboratorio. |
@@ -261,7 +291,7 @@ http://localhost:8080/
 | 9c-6 | Conectar resultado importado na UI. |
 | 9c-7 | Gerar README/checklist de apresentacao. |
 
-## 14. Riscos
+## 15. Riscos
 
 ### XLS em Web/Wasm pode ser limitado
 
@@ -275,11 +305,15 @@ Mitigacao: nao chamar de parser oficial; usar apenas para POC e apresentacao.
 
 Mitigacao: manter a POC pequena, sem login, sem Firebase e sem compromisso de substituir o app atual.
 
+### Paridade visual pode induzir expectativa de paridade funcional
+
+Mitigacao: marcar a versao como POC/laboratorio e explicar que login, Firebase, sync, notificacoes e troca real continuam fora desta entrega.
+
 ### Bundle Web/Wasm pode ficar grande
 
 Mitigacao: aceitar para apresentacao local; medir antes de pensar em PWA publico.
 
-## 15. Recomendacao
+## 16. Recomendacao
 
 Seguir com uma POC paralela e apresentavel no KMP Lab, sem tentar migrar o app real agora.
 
