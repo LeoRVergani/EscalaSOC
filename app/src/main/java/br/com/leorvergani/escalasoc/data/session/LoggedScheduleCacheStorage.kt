@@ -17,6 +17,15 @@ import java.time.LocalDateTime
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Versão do formato JSON persistido por [LoggedScheduleCacheStorage].
+ * Incrementar sempre que um campo novo e obrigatório para a leitura correta
+ * do cache for adicionado (FASE 7k-2 introduziu os metadados leves de sync).
+ * Um cache salvo numa versão anterior continua carregando normalmente — os
+ * campos novos apenas voltam `null`/default (ver [LoggedScheduleCacheStorage.load]).
+ */
+const val LOGGED_SCHEDULE_CACHE_SCHEMA_VERSION = 2
+
 class LoggedScheduleCacheStorage(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PreferencesName, Context.MODE_PRIVATE)
 
@@ -41,7 +50,17 @@ class LoggedScheduleCacheStorage(context: Context) {
                 scheduleAssignments = json.optJSONArray("scheduleAssignments").toScheduleAssignments(),
                 plantao = json.optJSONObject("plantao")?.toPlantaoData(),
                 lastSyncAt = json.stringOrNull("lastSyncAt")?.let(Instant::parse),
-                plantaoMessage = json.stringOrNull("plantaoMessage")
+                plantaoMessage = json.stringOrNull("plantaoMessage"),
+                // FASE 7k-2: campos novos — ausentes num cache salvo antes desta
+                // fase (schema v1), então caem em null/1 sem quebrar a leitura.
+                activeSchedulePeriodId = json.stringOrNull("activeSchedulePeriodId"),
+                activeScheduleUpdatedAt = json.stringOrNull("activeScheduleUpdatedAt")?.let(Instant::parse),
+                activeOnCallPeriodId = json.stringOrNull("activeOnCallPeriodId"),
+                activeOnCallUpdatedAt = json.stringOrNull("activeOnCallUpdatedAt")?.let(Instant::parse),
+                lastFullSyncAt = json.stringOrNull("lastFullSyncAt")?.let(Instant::parse),
+                lastAttemptedSyncAt = json.stringOrNull("lastAttemptedSyncAt")?.let(Instant::parse),
+                cachedAt = json.stringOrNull("cachedAt")?.let(Instant::parse),
+                cacheSchemaVersion = if (json.has("cacheSchemaVersion")) json.optInt("cacheSchemaVersion", 1) else 1
             )
         }.getOrNull()
     }
@@ -60,6 +79,15 @@ class LoggedScheduleCacheStorage(context: Context) {
             .putNullable("plantao", state.plantao?.toJson())
             .putNullable("lastSyncAt", state.lastSyncAt?.toString())
             .putNullable("plantaoMessage", state.plantaoMessage)
+            // FASE 7k-2: metadados leves de sync. Nunca salvar token/senha aqui.
+            .putNullable("activeSchedulePeriodId", state.activeSchedulePeriodId)
+            .putNullable("activeScheduleUpdatedAt", state.activeScheduleUpdatedAt?.toString())
+            .putNullable("activeOnCallPeriodId", state.activeOnCallPeriodId)
+            .putNullable("activeOnCallUpdatedAt", state.activeOnCallUpdatedAt?.toString())
+            .putNullable("lastFullSyncAt", state.lastFullSyncAt?.toString())
+            .putNullable("lastAttemptedSyncAt", state.lastAttemptedSyncAt?.toString())
+            .putNullable("cachedAt", state.cachedAt?.toString())
+            .put("cacheSchemaVersion", LOGGED_SCHEDULE_CACHE_SCHEMA_VERSION)
 
         prefs.edit().putString(KeyData, json.toString()).apply()
     }

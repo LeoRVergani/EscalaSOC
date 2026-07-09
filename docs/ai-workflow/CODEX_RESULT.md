@@ -160,3 +160,65 @@ Validação:
 - Certificado usado: `CN=EscalaSOC, OU=SOC, O=ICI, L=Local, ST=BR, C=BR`.
 - SHA-256 do APK: `13b2c6da7f55b86b550130de85257f404209ee0eb9b90447cb71e81b09326190`.
 - `cmp` confirmou que o APK da pasta é idêntico a `app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+Concluído. FASE 7k-2 — Cache v2 e sync inteligente da escala.
+
+## Objetivo
+
+Parar de baixar escala/plantão inteiros a cada sync quando nada mudou no
+Firestore, sem adicionar WorkManager, FCM, Room, Hilt ou Retrofit. Spec
+prévia: `docs/spec/31-ANDROID-NOTIFICACOES-CACHE-SYNC.md` (FASE 7k-0).
+
+## Arquivos alterados
+
+- `data/session/LoggedScheduleState.kt` — metadados leves novos:
+  `activeSchedulePeriodId`, `activeScheduleUpdatedAt`,
+  `activeOnCallPeriodId`, `activeOnCallUpdatedAt`, `lastFullSyncAt`,
+  `lastAttemptedSyncAt`, `cachedAt`, `cacheSchemaVersion`;
+  `assignmentsCount`/`onCallAssignmentsCount` como `val` derivado.
+- `data/session/LoggedScheduleCacheStorage.kt` — persiste os campos novos
+  (schema v2); cache salvo antes desta fase continua carregando (campos
+  ausentes viram `null`/v1).
+- `data/session/LoggedScheduleSyncCoordinator.kt` — `refresh()` ganhou
+  `forceFull: Boolean = false`; checagem leve do período ativo
+  (`getActiveSchedulePeriod`/`getActiveOnCallPeriod`, já existiam) antes de
+  decidir se baixa `schedule_assignments`/`oncall_assignments` de novo.
+
+## Não alterado (conforme pedido)
+
+`AppUpdateCheckScheduler.kt`, `AppUpdateCheckReceiver.kt`,
+`NotificationScheduler.kt`, `CalendarScreen.kt`, `PlantaoScreen.kt`
+(já eram reativos ao estado do coordinator — as mensagens novas aparecem
+sem tocar neles), dashboard, KMP Lab, Firestore Rules, Cloud Functions.
+
+## Sync inteligente
+
+Comparação usa `schedule_periods.updatedAt`/`oncall_periods.updatedAt`
+(campo `Instant` que já existe e já é sempre gravado por
+`SchedulePublishService`) — não existe hoje um campo `version` numérico
+dedicado, apesar de a spec 31 tê-lo mencionado como possibilidade. Se
+`periodId` + `updatedAt` batem com o cache, reaproveita
+`scale`/`scheduleAssignments`/`plantao` do estado anterior sem nova leitura
+de assignments. Escala e plantão são avaliados de forma independente.
+Mensagens: "Dados atualizados" (baixou algo novo), "Nenhuma alteração
+encontrada" (checagem leve confirmou tudo igual), ou a mensagem de falha já
+existente.
+
+## Versionamento
+
+- `versionCode = 31` (era 30)
+- `versionName = "1.20.2"` (era 1.20.1)
+
+## Validação
+
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache` — **BUILD SUCCESSFUL**.
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew testDebugUnitTest --no-configuration-cache` — **BUILD SUCCESSFUL**.
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew connectedDebugAndroidTest --no-configuration-cache` — não concluído: emulador `EscalaSOC_API_37` com `/data` em 91% de uso, `INSTALL_FAILED_INSUFFICIENT_STORAGE` ao instalar o APK de teste (ambiente, não código). O app principal instalou via `adb install` direto sem problema.
+- QA manual no emulador: app abriu sem crash, `POST_NOTIFICATIONS` concedida, **Modo Demo** (usuário "Teste SOC A") funcionou normalmente com o novo formato de cache/estado, botão "Atualizar escala" tocado 3x seguidas sem travar/duplicar e com feedback correto ("Modo Demo não usa o Firebase.").
+- **Login Microsoft real + Firestore não foi testado** nesta fase — exige OAuth interativo, mesma limitação já registrada nas fases do dashboard (não há navegador/sessão de usuário disponível para completar o fluxo). A lógica de sync leve/full foi validada por compilação e revisão de código, não por execução ponta-a-ponta contra dados reais.
+
+Não foi publicado no Dropbox e não foi gerado APK release — só o debug
+local (`app/build/outputs/apk/debug/app-debug.apk`), usado apenas para o
+smoke test no emulador.

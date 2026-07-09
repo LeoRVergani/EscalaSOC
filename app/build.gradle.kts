@@ -28,8 +28,8 @@ android {
         applicationId = "br.com.leorvergani.escalasoc"
         minSdk = 28
         targetSdk = 36
-        versionCode = 30
-        versionName = "1.20.1"
+        versionCode = 31
+        versionName = "1.20.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

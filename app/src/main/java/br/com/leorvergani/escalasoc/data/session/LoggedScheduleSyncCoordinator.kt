@@ -9,9 +9,16 @@ import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.demo.loadDemoPlantao
 import br.com.leorvergani.escalasoc.data.demo.loadDemoScale
 import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
+import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
+import br.com.leorvergani.escalasoc.data.schedule.FirestoreOnCallRepository
+import br.com.leorvergani.escalasoc.data.schedule.FirestoreScheduleRepository
+import br.com.leorvergani.escalasoc.data.schedule.OnCallPeriod
+import br.com.leorvergani.escalasoc.data.schedule.SchedulePeriod
+import br.com.leorvergani.escalasoc.data.schedule.ScheduleAssignment
 import br.com.leorvergani.escalasoc.data.storage.PlantaoLocalStorage
 import br.com.leorvergani.escalasoc.data.team.FirestoreTeamRepository
+import br.com.leorvergani.escalasoc.domain.model.PlantaoData
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -37,6 +44,7 @@ object LoggedScheduleSyncCoordinator {
         if (cached != null) {
             applySelectedCollaborator(cached)
             cached.scale?.let { NotificationScheduler(appContext).reschedule(it) }
+            Log.d(LogTag, "Cache carregado (schemaVersion=${cached.cacheSchemaVersion}, cachedAt=${cached.cachedAt}, assignments=${cached.assignmentsCount}, onCall=${cached.onCallAssignmentsCount}).")
             state = cached.copy(isLoading = false, errorMessage = null, feedbackMessage = null)
             return
         }
@@ -44,17 +52,30 @@ object LoggedScheduleSyncCoordinator {
         state = localFallbackState(appContext)
     }
 
-    suspend fun refresh(context: Context, showMessage: Boolean = false): LoggedScheduleState {
+    /**
+     * Sincroniza a escala/plantão do usuário logado.
+     *
+     * FASE 7k-2: por padrão ([forceFull] = false) primeiro faz uma checagem
+     * leve dos metadados do período ativo (`schedule_periods`/`oncall_periods`,
+     * só o documento do período, sem assignments) e só baixa os dados
+     * completos se algo realmente mudou desde a última sincronização. Se os
+     * metadados não puderem ser lidos com confiança, ou [forceFull] = true,
+     * cai para o comportamento anterior (full sync). Ver docs/spec/31-
+     * ANDROID-NOTIFICACOES-CACHE-SYNC.md, seção "FASE 7k-2".
+     */
+    suspend fun refresh(context: Context, showMessage: Boolean = false, forceFull: Boolean = false): LoggedScheduleState {
         val appContext = context.applicationContext
         if (!syncMutex.tryLock()) {
             if (showMessage) {
                 state = state.copy(feedbackMessage = "Atualização já em andamento.")
             }
+            Log.d(LogTag, "Sync ignorado: já havia uma sincronização em andamento.")
             return state
         }
 
         val previous = state
         state = previous.copy(isLoading = true, errorMessage = null, feedbackMessage = null)
+        val attemptedAt = Instant.now()
         return try {
             val userEmail = UserSession.userEmail?.trim()?.lowercase()
             if (userEmail.isNullOrBlank()) {
@@ -89,47 +110,120 @@ object LoggedScheduleSyncCoordinator {
             val scaleName = resolution.scaleName
                 ?: previous.scaleName
                 ?: ScaleSession.selectedCollaborator
+            val sameTeamAsCache = previous.teamId == teamId
 
             val team = FirestoreTeamRepository()
                 .getTeamById(teamId)
                 .getOrNull()
                 ?: previous.team
 
-            val scheduleResult = ActiveScheduleGateway.loadActiveScheduleSnapshot(
-                teamId = teamId,
-                expectedScaleName = scaleName,
-                fallbackCollaborator = previous.scaleName ?: ScaleSession.selectedCollaborator,
-                userEmail = userEmail
-            )
-            val onCallResult = ActiveScheduleGateway.loadActiveOnCallResult(teamId)
+            val scheduleRepository = FirestoreScheduleRepository()
+            val onCallRepository = FirestoreOnCallRepository()
             val fallback = fallbackFrom(previous, appContext)
 
-            val snapshot = scheduleResult.getOrNull()
-            val scheduleFailed = scheduleResult.isFailure
-            val scale = snapshot?.scale ?: fallback.scale
-            val assignments = snapshot?.assignments ?: fallback.scheduleAssignments
-            val source = if (snapshot?.scale != null) ScheduleSource.FIREBASE else fallback.source
+            // ---- Escala: checagem leve, depois decide se baixa tudo ----
+            val schedulePeriodCheck = runCatching { scheduleRepository.getActiveSchedulePeriod(teamId).getOrThrow() }
+            val currentSchedulePeriod = schedulePeriodCheck.getOrNull()
+            val scheduleUnchanged = !forceFull &&
+                sameTeamAsCache &&
+                previous.hasScale &&
+                schedulePeriodCheck.isSuccess &&
+                isPeriodCurrent(currentSchedulePeriod?.toMetadata(), previous.activeSchedulePeriodId, previous.activeScheduleUpdatedAt)
 
-            val plantao = when {
-                onCallResult.isSuccess -> onCallResult.getOrNull()
-                else -> fallback.plantao
+            var scheduleFetchedFresh = false
+            var freshlyFetchedScale: ScaleParseResult? = null
+            val scale: ScaleParseResult?
+            val assignments: List<ScheduleAssignment>
+            val source: ScheduleSource
+            val activeSchedulePeriodId: String?
+            val activeScheduleUpdatedAt: Instant?
+            var scheduleOk: Boolean
+            var scheduleFailed = false
+
+            if (scheduleUnchanged) {
+                Log.d(LogTag, "Escala do time $teamId sem alteração (período ${previous.activeSchedulePeriodId}); mantendo cache, sem baixar assignments.")
+                scale = previous.scale
+                assignments = previous.scheduleAssignments
+                source = previous.source
+                activeSchedulePeriodId = previous.activeSchedulePeriodId
+                activeScheduleUpdatedAt = previous.activeScheduleUpdatedAt
+                scheduleOk = true
+            } else {
+                val scheduleResult = ActiveScheduleGateway.loadActiveScheduleSnapshot(
+                    teamId = teamId,
+                    expectedScaleName = scaleName,
+                    fallbackCollaborator = previous.scaleName ?: ScaleSession.selectedCollaborator,
+                    userEmail = userEmail,
+                    scheduleRepository = scheduleRepository
+                )
+                val snapshot = scheduleResult.getOrNull()
+                scheduleFailed = scheduleResult.isFailure
+                scheduleOk = !scheduleFailed && snapshot != null
+                scale = snapshot?.scale ?: fallback.scale
+                assignments = snapshot?.assignments ?: fallback.scheduleAssignments
+                source = if (snapshot?.scale != null) ScheduleSource.FIREBASE else fallback.source
+                activeSchedulePeriodId = snapshot?.period?.periodId ?: previous.activeSchedulePeriodId
+                activeScheduleUpdatedAt = snapshot?.period?.updatedAt ?: previous.activeScheduleUpdatedAt
+                if (snapshot != null) {
+                    scheduleFetchedFresh = true
+                    freshlyFetchedScale = snapshot.scale
+                    Log.d(LogTag, "Escala do time $teamId sincronizada por completo (período ${snapshot.period.periodId}, ${snapshot.assignments.size} assignment(s)).")
+                }
             }
-            val plantaoMessage = when {
-                onCallResult.isFailure && fallback.plantao != null -> "Não foi possível atualizar o plantão. Mantendo dados salvos."
-                onCallResult.isFailure -> "Não foi possível atualizar o plantão."
-                onCallResult.getOrNull() == null -> "Nenhum plantão publicado para seu time"
-                else -> null
+
+            // ---- Plantão: mesma lógica, independente da escala ----
+            val onCallPeriodCheck = runCatching { onCallRepository.getActiveOnCallPeriod(teamId).getOrThrow() }
+            val currentOnCallPeriod = onCallPeriodCheck.getOrNull()
+            val onCallUnchanged = !forceFull &&
+                sameTeamAsCache &&
+                previous.plantao != null &&
+                onCallPeriodCheck.isSuccess &&
+                isPeriodCurrent(currentOnCallPeriod?.toMetadata(), previous.activeOnCallPeriodId, previous.activeOnCallUpdatedAt)
+
+            var onCallFetchedFresh = false
+            val plantao: PlantaoData?
+            val activeOnCallPeriodId: String?
+            val activeOnCallUpdatedAt: Instant?
+            val plantaoMessage: String?
+            val onCallOk: Boolean
+
+            if (onCallUnchanged) {
+                Log.d(LogTag, "Plantão do time $teamId sem alteração (período ${previous.activeOnCallPeriodId}); mantendo cache.")
+                plantao = previous.plantao
+                activeOnCallPeriodId = previous.activeOnCallPeriodId
+                activeOnCallUpdatedAt = previous.activeOnCallUpdatedAt
+                plantaoMessage = previous.plantaoMessage
+                onCallOk = true
+            } else {
+                val onCallResult = ActiveScheduleGateway.loadActiveOnCallResult(teamId, onCallRepository)
+                onCallOk = onCallResult.isSuccess
+                plantao = if (onCallResult.isSuccess) onCallResult.getOrNull() else fallback.plantao
+                activeOnCallPeriodId = if (onCallResult.isSuccess) currentOnCallPeriod?.periodId else previous.activeOnCallPeriodId
+                activeOnCallUpdatedAt = if (onCallResult.isSuccess) currentOnCallPeriod?.updatedAt else previous.activeOnCallUpdatedAt
+                plantaoMessage = when {
+                    onCallResult.isFailure && fallback.plantao != null -> "Não foi possível atualizar o plantão. Mantendo dados salvos."
+                    onCallResult.isFailure -> "Não foi possível atualizar o plantão."
+                    onCallResult.getOrNull() == null -> "Nenhum plantão publicado para seu time"
+                    else -> null
+                }
+                if (onCallResult.isSuccess) {
+                    onCallFetchedFresh = true
+                    Log.d(LogTag, "Plantão do time $teamId sincronizado por completo (período ${currentOnCallPeriod?.periodId}).")
+                }
             }
 
             val errorMessage = when {
                 scheduleFailed && fallback.hasScale -> "Não foi possível atualizar. Mantendo dados salvos."
                 scheduleFailed -> "Não foi possível atualizar a escala."
-                snapshot == null && fallback.hasScale -> "Nenhuma escala ativa no Firebase. Mantendo dados salvos."
-                snapshot == null -> "Nenhuma escala ativa publicada para seu time."
+                !scheduleOk && fallback.hasScale -> "Nenhuma escala ativa no Firebase. Mantendo dados salvos."
+                !scheduleOk -> "Nenhuma escala ativa publicada para seu time."
                 else -> null
             }
 
-            val syncedAt = if (snapshot != null || onCallResult.isSuccess) Instant.now() else fallback.lastSyncAt
+            val contentConfirmedCurrent = scheduleOk || onCallOk
+            val syncedAt = if (contentConfirmedCurrent) Instant.now() else fallback.lastSyncAt
+            val fullSyncHappened = scheduleFetchedFresh || onCallFetchedFresh
+
             val nextState = LoggedScheduleState(
                 isLoading = false,
                 source = source,
@@ -143,21 +237,29 @@ object LoggedScheduleSyncCoordinator {
                 lastSyncAt = syncedAt,
                 errorMessage = errorMessage,
                 feedbackMessage = if (showMessage) {
-                    if (snapshot != null || onCallResult.isSuccess) {
-                        "Dados atualizados"
-                    } else {
-                        "Não foi possível atualizar. Mantendo dados salvos."
+                    when {
+                        fullSyncHappened -> "Dados atualizados"
+                        scheduleUnchanged && onCallUnchanged -> "Nenhuma alteração encontrada"
+                        contentConfirmedCurrent -> "Dados atualizados"
+                        else -> "Não foi possível atualizar. Mantendo dados salvos."
                     }
                 } else {
                     null
                 },
                 memberNotFound = !resolution.found && scale == null,
-                plantaoMessage = plantaoMessage
+                plantaoMessage = plantaoMessage,
+                activeSchedulePeriodId = activeSchedulePeriodId,
+                activeScheduleUpdatedAt = activeScheduleUpdatedAt,
+                activeOnCallPeriodId = activeOnCallPeriodId,
+                activeOnCallUpdatedAt = activeOnCallUpdatedAt,
+                lastFullSyncAt = if (fullSyncHappened) Instant.now() else previous.lastFullSyncAt,
+                lastAttemptedSyncAt = attemptedAt,
+                cachedAt = if (contentConfirmedCurrent) attemptedAt else previous.cachedAt
             )
 
             applySelectedCollaborator(nextState)
-            if (snapshot != null) {
-                NotificationScheduler(appContext).reschedule(snapshot.scale)
+            freshlyFetchedScale?.let { NotificationScheduler(appContext).reschedule(it) }
+            if (contentConfirmedCurrent) {
                 LoggedScheduleCacheStorage(appContext).save(userEmail, nextState)
             }
             state = nextState
@@ -167,6 +269,7 @@ object LoggedScheduleSyncCoordinator {
             val fallback = fallbackFrom(previous, appContext)
             state = fallback.copy(
                 isLoading = false,
+                lastAttemptedSyncAt = attemptedAt,
                 errorMessage = "Não foi possível atualizar. Mantendo dados salvos.",
                 feedbackMessage = if (showMessage) "Não foi possível atualizar. Mantendo dados salvos." else null
             )
@@ -232,6 +335,18 @@ object LoggedScheduleSyncCoordinator {
     private fun isDemoEmail(email: String?): Boolean {
         val normalizedEmail = email?.trim()?.lowercase() ?: return false
         return DemoUser.entries.any { it.email.equals(normalizedEmail, ignoreCase = true) }
+    }
+
+    /** Metadados mínimos para comparar se um período mudou, sem depender do tipo concreto. */
+    private data class PeriodMetadata(val periodId: String, val active: Boolean, val updatedAt: Instant)
+
+    private fun SchedulePeriod.toMetadata() = PeriodMetadata(periodId, active, updatedAt)
+    private fun OnCallPeriod.toMetadata() = PeriodMetadata(periodId, active, updatedAt)
+
+    private fun isPeriodCurrent(current: PeriodMetadata?, previousPeriodId: String?, previousUpdatedAt: Instant?): Boolean {
+        if (current == null || !current.active) return false
+        if (previousPeriodId == null || previousUpdatedAt == null) return false
+        return current.periodId == previousPeriodId && current.updatedAt == previousUpdatedAt
     }
 
     private const val DefaultTeamId = "soc"

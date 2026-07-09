@@ -28,8 +28,33 @@ data class LoggedScheduleState(
     val errorMessage: String? = null,
     val feedbackMessage: String? = null,
     val memberNotFound: Boolean = false,
-    val plantaoMessage: String? = null
+    val plantaoMessage: String? = null,
+    // ---- FASE 7k-2: metadados leves de cache/sync (docs/spec/31-ANDROID-NOTIFICACOES-CACHE-SYNC.md) ----
+    /** ID do período de escala ativo na última vez que foi confirmado (via checagem leve ou full sync). */
+    val activeSchedulePeriodId: String? = null,
+    /** `schedule_periods.updatedAt` do período acima, usado para detectar mudança sem baixar os assignments. */
+    val activeScheduleUpdatedAt: Instant? = null,
+    /** ID do período de plantão ativo na última vez que foi confirmado. */
+    val activeOnCallPeriodId: String? = null,
+    /** `oncall_periods.updatedAt` do período acima. */
+    val activeOnCallUpdatedAt: Instant? = null,
+    /** Última vez que os assignments (escala e/ou plantão) foram de fato baixados por inteiro. */
+    val lastFullSyncAt: Instant? = null,
+    /** Última vez que uma sincronização foi tentada, com sucesso ou não (inclui checagens leves). */
+    val lastAttemptedSyncAt: Instant? = null,
+    /** Quando este snapshot foi persistido em [LoggedScheduleCacheStorage]. */
+    val cachedAt: Instant? = null,
+    /** Versão do formato JSON do cache. Ver [LOGGED_SCHEDULE_CACHE_SCHEMA_VERSION]. */
+    val cacheSchemaVersion: Int = LOGGED_SCHEDULE_CACHE_SCHEMA_VERSION
 ) {
     val hasScale: Boolean
         get() = scale?.days?.isNotEmpty() == true
+
+    /** Derivado, não persistido — evita duplicar/desatualizar uma contagem separada. */
+    val assignmentsCount: Int
+        get() = scheduleAssignments.size
+
+    /** Derivado, não persistido. */
+    val onCallAssignmentsCount: Int
+        get() = plantao?.shifts?.size ?: 0
 }

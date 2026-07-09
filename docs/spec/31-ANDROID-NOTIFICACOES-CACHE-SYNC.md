@@ -391,7 +391,7 @@ time.
   nova para rodar (FASE 7k-3/7k-4) — não adicionar a dependência
   antecipadamente "por via das dúvidas".
 
-## Regras desta tarefa
+## Regras desta tarefa (FASE 7k-0, docs-only)
 
 - somente documentação — nenhum código, Gradle, dependência, Firebase
   Console, versionCode/versionName ou APK foi alterado ou gerado;
@@ -399,3 +399,160 @@ time.
   referenciados aqui para contexto);
 - não alterar `LoggedScheduleCacheStorage.kt`, `AppUpdateManager.kt`,
   `NotificationScheduler.kt` ou qualquer outro arquivo de código.
+
+## FASE 7k-2 — Cache v2 e sync inteligente
+
+Implementada (com código, ao contrário da FASE 7k-0 acima, que era só
+spec). Sem nenhuma dependência nova — `WorkManager`/FCM/Room/Hilt/Retrofit
+não foram adicionados, conforme decidido nesta spec.
+
+### O que foi implementado
+
+**`LoggedScheduleState.kt`** ganhou os metadados leves propostos na seção 4
+(nomes ligeiramente ajustados para bater com os campos reais do domínio):
+`activeSchedulePeriodId`, `activeScheduleUpdatedAt`, `activeOnCallPeriodId`,
+`activeOnCallUpdatedAt`, `lastFullSyncAt`, `lastAttemptedSyncAt`,
+`cachedAt`, `cacheSchemaVersion`. `assignmentsCount`/`onCallAssignmentsCount`
+foram feitos **derivados** (`val` computado a partir das listas já
+existentes) em vez de campos persistidos separados — evita uma contagem
+que poderia ficar dessincronizada da lista real.
+
+**`LoggedScheduleCacheStorage.kt`** persiste os campos novos no mesmo JSON
+único (`putNullable`, mesmo padrão já usado). Um cache salvo antes desta
+fase (schema v1) continua carregando normalmente — os campos novos vêm
+como `null`/`cacheSchemaVersion = 1` via `stringOrNull`/`has()`, exatamente
+como o resto do arquivo já fazia para campos opcionais. Nenhum token ou
+senha é persistido (não havia antes, continua não havendo).
+
+**`LoggedScheduleSyncCoordinator.refresh()`** ganhou um parâmetro novo,
+`forceFull: Boolean = false` (é a função `syncLoggedUserSchedule` da seção
+5, com o nome original mantido para não precisar alterar as telas que já a
+chamam). Comportamento novo, quando `forceFull = false` (padrão):
+
+1. Antes de baixar qualquer coisa, busca só o documento do período ativo
+   (`scheduleRepository.getActiveSchedulePeriod(teamId)` /
+   `onCallRepository.getActiveOnCallPeriod(teamId)` — essas funções **já
+   existiam** e já eram leituras só-do-período, sem assignments; a
+   novidade é comparar o resultado com o cache antes de decidir buscar
+   mais).
+2. Se `periodId` e `updatedAt` do período ativo forem **idênticos** ao que
+   já estava em cache (e o time não mudou, e já havia uma escala/plantão
+   em cache) → **não busca os assignments de novo**, reaproveita
+   `previous.scale`/`previous.scheduleAssignments`/`previous.plantao`.
+3. Caso contrário (mudou, ou é a primeira sincronização, ou a checagem
+   leve falhou) → cai para o comportamento anterior: busca tudo via
+   `ActiveScheduleGateway.loadActiveScheduleSnapshot`/
+   `loadActiveOnCallResult`, exatamente como antes desta fase.
+4. Escala e plantão são avaliados **de forma independente** — dá para
+   pular a escala e mesmo assim buscar o plantão de novo, ou vice-versa.
+
+**Nota sobre a palavra "version" da spec original (seção 3/9):** não existe
+um campo numérico `version`/`changeVersion` em `schedule_periods` hoje —
+confirmado nos modelos Kotlin (`SchedulePeriod`/`OnCallPeriod` não têm esse
+campo) e nos mappers Firestore. O que existe, sempre populado e sempre
+lido, é `updatedAt: Instant` — é isso que a checagem leve usa como sinal de
+mudança (`periodId` + `updatedAt` iguais = nada mudou). Um campo `version`
+numérico dedicado continua sendo uma ideia válida para o dashboard
+introduzir no futuro (ver spec 22/29 do dashboard), mas não foi necessário
+para esta fase.
+
+**Mensagens de feedback** (`feedbackMessage`, mostradas pelas telas que já
+liam esse campo): `"Dados atualizados"` quando algo foi baixado de fato,
+`"Nenhuma alteração encontrada"` quando a checagem leve confirmou que nada
+mudou (nem escala nem plantão), e a mensagem de falha já existente
+(`"Não foi possível atualizar. Mantendo dados salvos."`) quando nada pôde
+ser confirmado.
+
+**Cache só é regravado quando há conteúdo confirmado válido** (mudou
+ou foi confirmado como atual) — no caminho de falha total (exceção capturada
+no `catch`), o cache em disco **não é sobrescrito**, só o estado em memória
+reflete a tentativa (`lastAttemptedSyncAt`), preservando literalmente
+"se falhar, mantém o cache salvo".
+
+**Notificação de lembrete de turno** (`NotificationScheduler.reschedule`)
+só é chamada quando a escala foi **de fato** baixada de novo (não na
+checagem leve confirmando "sem alteração") — evita reagendar os mesmos
+alarmes sem necessidade. `NotificationScheduler.kt` em si **não foi
+alterado**, só o ponto de chamada no coordinator ficou mais seletivo.
+
+### Telas — nenhuma mudança necessária
+
+`CalendarScreen.kt` e `PlantaoScreen.kt` **não foram alterados**. Os dois
+já:
+- chamam `LoggedScheduleSyncCoordinator.refresh(context, showMessage = true)`
+  no botão "Atualizar" (o `forceFull` novo usa o padrão `false`, que é
+  exatamente o comportamento "sync inteligente" desejado);
+- já desabilitam o botão via `enabled = !syncState.isLoading`;
+- já exibem `syncState.feedbackMessage ?: syncState.errorMessage` (Plantão
+  também considera `plantaoMessage`).
+
+Como essas telas só leem `LoggedScheduleSyncCoordinator.state`
+reativamente (não têm lógica própria de sync), as novas mensagens e o
+comportamento de pular o download aparecem automaticamente, sem precisar
+tocar nesses arquivos. `TodayScreen.kt`/`AlertsScreen.kt` não têm botão de
+atualizar e continuam como consumidores passivos do mesmo estado.
+
+### Logs adicionados
+
+Tag reaproveitada: `"EscalaSOCGlobalSync"` (já existia). Linhas novas
+(`Log.d`, discretas):
+- cache carregado (`schemaVersion`, `cachedAt`, contagens);
+- sync ignorado por já estar em andamento;
+- escala/plantão sem alteração (metadados iguais, não baixou assignments);
+- escala/plantão sincronizados por completo (com `periodId` e contagem).
+
+`Log.w` de falha (`"Falha no sync global da escala"`) continua como já
+estava.
+
+### Validação
+
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache` — **BUILD SUCCESSFUL**.
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew testDebugUnitTest --no-configuration-cache` — **BUILD SUCCESSFUL**.
+- `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew connectedDebugAndroidTest --no-configuration-cache` — **não concluído**: o emulador `EscalaSOC_API_37` estava com `/data` em 91% de uso e a instalação do APK de teste falhou com
+  `INSTALL_FAILED_INSUFFICIENT_STORAGE` (problema de espaço do emulador,
+  não do código). O app principal instalou e rodou normalmente via
+  `adb install` direto.
+- QA manual no emulador (`~/scripts/start-emulator.sh`):
+  - App instalado e aberto sem crash (`logcat` sem `FATAL EXCEPTION`).
+  - Permissão `POST_NOTIFICATIONS` concedida sem problema.
+  - **Modo Demo** (usuário "Teste SOC A"): Hoje/Escala carregaram
+    normalmente com o novo formato de `LoggedScheduleState`; botão
+    "Atualizar escala" tocado 3x seguidas não travou nem duplicou
+    chamadas, mostrou corretamente `"Modo Demo não usa o Firebase."`
+    (esse caminho não passa pelo Firestore, então não exercita a
+    checagem leve/sync inteligente em si — só confirma que o formato de
+    estado novo não quebra o app).
+  - **Login Microsoft real com Firestore não foi testado nesta fase** —
+    exige autenticação MSAL interativa (mesma limitação já registrada nas
+    fases do dashboard, FASE 8f/8f-1: não há como completar um OAuth
+    interativo sem um navegador/sessão do usuário). Os cenários 1–3 do
+    enunciado (cache vazio → full sync; reabrir → sync leve sem baixar
+    tudo; botão Atualizar sem duplicar) foram validados por: (a) leitura
+    cuidadosa da lógica implementada, (b) compilação bem-sucedida, (c) o
+    smoke test em Demo confirmando que a app não quebra com o novo
+    formato de estado/cache. **Ainda não foram validados ponta-a-ponta
+    contra dados reais do Firestore.**
+  - Cenário 5 (plantão sem período): já é o comportamento existente
+    (mensagem "Nenhum plantão publicado para seu time"), não alterado por
+    esta fase — não precisou de novo teste específico.
+
+### Limitações
+
+- Sem um campo `version` numérico no Firestore, a checagem leve depende de
+  `updatedAt` bater exatamente — qualquer grava do dashboard que não
+  atualize `updatedAt` (não deveria acontecer, já que `SchedulePublishService`
+  sempre grava esse campo) faria a checagem achar "sem mudança" incorretamente.
+  Isso é uma dependência implícita do lado do dashboard continuar
+  disciplinado em sempre atualizar `updatedAt` — não uma garantia
+  estrutural.
+- Continua sendo full-sync no nível do **período inteiro**: se só um dia
+  mudou dentro do mesmo período, ainda baixa todos os assignments do
+  período de novo (não há como saber "só esse dia mudou" sem
+  `schedule_change_events`, que é o escopo da FASE 7k-3).
+- A checagem leve faz uma leitura extra a cada sync (o documento do
+  período) mesmo quando o resultado é "mudou, baixar tudo" — nesse caso
+  há uma pequena redundância, porque `ActiveScheduleGateway` também lê o
+  período internamente. Aceitável: é uma leitura de documento único, não
+  uma lista de assignments.
+- Testes reais contra Firestore com um usuário Microsoft autenticado
+  continuam pendentes (ver seção de validação).

@@ -432,3 +432,36 @@ Log de execução por fase do fluxo Claude (arquiteto/revisor) + Codex (executor
   - Certificado: `CN=EscalaSOC, OU=SOC, O=ICI, L=Local, ST=BR, C=BR`.
   - SHA-256: `13b2c6da7f55b86b550130de85257f404209ee0eb9b90447cb71e81b09326190`.
   - `cmp`: APK da pasta é idêntico ao build output `app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+## FASE 7k-0 — Spec: notificações, cache e sync incremental
+
+- Data/hora: 2026-07-08
+- Fase: FASE 7k-0 — spec docs-only (sem código)
+- Objetivo: documentar o estado atual de cache/sync/notificações e propor um plano de evolução para notificação de troca de escala, alteração de escala e sync incremental, sem adicionar dependências.
+- Arquivo criado: `docs/spec/31-ANDROID-NOTIFICACOES-CACHE-SYNC.md`.
+- Achado principal: notificação de nova versão (`AppUpdateCheckScheduler`/`Receiver`, canal `app_updates`) e lembretes de turno (`NotificationScheduler`, canal `shift_reminders`) **já existiam**, via `AlarmManager` — não WorkManager. Nenhum `WorkManager`/FCM no projeto até então.
+- Docs-only: nenhum código alterado.
+
+---
+
+## FASE 7k-2 — Cache v2 e sync inteligente da escala
+
+- Data/hora: 2026-07-08
+- Fase: FASE 7k-2 — cache v2 e sync inteligente (com código)
+- Objetivo: parar de baixar a escala/plantão inteiros a cada sync quando nada mudou, sem adicionar WorkManager/FCM/Room/Hilt/Retrofit.
+- Arquivos alterados:
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/session/LoggedScheduleState.kt` — campos novos de metadados leves (`activeSchedulePeriodId`, `activeScheduleUpdatedAt`, `activeOnCallPeriodId`, `activeOnCallUpdatedAt`, `lastFullSyncAt`, `lastAttemptedSyncAt`, `cachedAt`, `cacheSchemaVersion`), `assignmentsCount`/`onCallAssignmentsCount` derivados.
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/session/LoggedScheduleCacheStorage.kt` — persiste os campos novos (schema v2), compatível com cache salvo antes desta fase (campos ausentes viram `null`/v1).
+  - `app/src/main/java/br/com/leorvergani/escalasoc/data/session/LoggedScheduleSyncCoordinator.kt` — `refresh()` ganhou `forceFull: Boolean = false`; antes de baixar assignments, compara `periodId`+`updatedAt` do período ativo (`schedule_periods`/`oncall_periods`) contra o cache; se igual, reaproveita o cache sem novo download; senão, cai no full sync de sempre. Escala e plantão avaliados de forma independente. Cache só é regravado em disco quando há conteúdo confirmado válido (não sobrescreve em falha total).
+- Arquivos **não** alterados (intactos, conforme pedido): `AppUpdateCheckScheduler.kt`, `AppUpdateCheckReceiver.kt`, `NotificationScheduler.kt`, `CalendarScreen.kt`, `PlantaoScreen.kt` (já eram reativos ao estado do coordinator, então as mensagens novas aparecem sem alterá-los), dashboard, KMP Lab, Firestore Rules, Cloud Functions.
+- Detalhe técnico: a spec 31 (seção 3) mencionava um campo `version` numérico em `schedule_periods` — não existe hoje (confirmado nos modelos Kotlin/mappers). A checagem leve usa `updatedAt: Instant`, que já existe e já é sempre gravado por `SchedulePublishService`.
+- Versionamento: `versionCode` 30→31, `versionName` 1.20.1→1.20.2.
+- Validação:
+  - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew clean assembleDebug --no-configuration-cache` — **BUILD SUCCESSFUL**.
+  - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew testDebugUnitTest --no-configuration-cache` — **BUILD SUCCESSFUL**.
+  - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew connectedDebugAndroidTest --no-configuration-cache` — não concluído (emulador `EscalaSOC_API_37` com `/data` 91% cheio, `INSTALL_FAILED_INSUFFICIENT_STORAGE` no APK de teste; problema do ambiente, não do código).
+  - QA manual no emulador: app instalado via `adb install` direto, abriu sem crash, permissão de notificação concedida, fluxo **Modo Demo** (usuário "Teste SOC A") funcionou normalmente com o novo formato de estado/cache, botão "Atualizar escala" tocado 3x seguidas sem travar/duplicar, mensagem "Modo Demo não usa o Firebase." exibida corretamente.
+  - **Não testado ponta-a-ponta com login Microsoft real + Firestore** — exige OAuth interativo (mesma limitação já registrada nas fases do dashboard). Os cenários de sync leve/full contra dados reais do Firestore ficam validados só por revisão de código e compilação, não por execução real.
+- Próxima etapa: delta por dia (não só por período) depende de `schedule_change_events`, escopo da FASE 7k-3.
