@@ -1,8 +1,8 @@
 # SPEC — Dashboard: Criação Guiada de Escalas
 
-**Status:** pronta para implementação  
-**Escopo:** Dashboard React + Firestore  
-**Dependência:** `SPEC-DB-UNIVERSAL-TIMES-E-ESCALAS.md`  
+**Status:** pronta para implementação
+**Escopo:** Dashboard React + Firestore
+**Dependência:** `SPEC-DB-UNIVERSAL-TIMES-E-ESCALAS.md`
 **Objetivo:** transformar o botão **Criar escala** em um assistente que pergunta time, tipo, período e configuração e abre o editor com a estrutura correta.
 
 ## 1. Fluxo principal

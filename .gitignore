@@ -20,3 +20,6 @@ local.properties
 /app/google-services.json
 /dropbox_update_scripts/*.apk
 /coordinator-dashboard-functional-v4-dragdrop-main*.zip
+/EscalaICI-KMP-Lab/
+/coordinator-dashboard-functional-v4-dragdrop-main/
+/.claude/settings.local.json
