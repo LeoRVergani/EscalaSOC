@@ -18,3 +18,5 @@ local.properties
 *.jks
 *.keystore
 /app/google-services.json
+/dropbox_update_scripts/*.apk
+/coordinator-dashboard-functional-v4-dragdrop-main*.zip
