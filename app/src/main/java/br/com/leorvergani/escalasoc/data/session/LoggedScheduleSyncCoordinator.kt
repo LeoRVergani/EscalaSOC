@@ -41,7 +41,7 @@ object LoggedScheduleSyncCoordinator {
         val cached = withContext(Dispatchers.IO) {
             LoggedScheduleCacheStorage(appContext).load(userEmail)
         }
-        if (cached != null) {
+        if (cached != null && !ScaleSession.lastParseResult.hasNewerPeriodThan(cached.scale)) {
             applySelectedCollaborator(cached)
             cached.scale?.let { NotificationScheduler(appContext).reschedule(it) }
             Log.d(LogTag, "Cache carregado (schemaVersion=${cached.cacheSchemaVersion}, cachedAt=${cached.cachedAt}, assignments=${cached.assignmentsCount}, onCall=${cached.onCallAssignmentsCount}).")
@@ -50,6 +50,27 @@ object LoggedScheduleSyncCoordinator {
         }
 
         state = localFallbackState(appContext)
+    }
+
+    /**
+     * Aplica imediatamente uma escala importada localmente (manual ou Dropbox) ao
+     * estado consumido por Hoje/Escala, sem esperar o próximo [refresh]. Evita que
+     * um cache Firebase antigo, já residente em memória desde a abertura do app,
+     * continue sendo mostrado depois de uma nova importação bem-sucedida (FASE 7k-3).
+     */
+    fun applyLocalImport(result: ScaleParseResult) {
+        if (result.days.isEmpty()) return
+        state = state.copy(
+            isLoading = false,
+            source = ScheduleSource.LOCAL,
+            scaleName = result.selectedCollaborator ?: state.scaleName,
+            scale = result,
+            errorMessage = null,
+            feedbackMessage = null,
+            memberNotFound = false,
+            activeSchedulePeriodId = null,
+            activeScheduleUpdatedAt = null
+        )
     }
 
     /**
@@ -335,6 +356,17 @@ object LoggedScheduleSyncCoordinator {
     private fun isDemoEmail(email: String?): Boolean {
         val normalizedEmail = email?.trim()?.lowercase() ?: return false
         return DemoUser.entries.any { it.email.equals(normalizedEmail, ignoreCase = true) }
+    }
+
+    /**
+     * Um arquivo importado localmente (manual ou Dropbox) não pode ficar preso
+     * atrás de um cache Firebase salvo antes dele: só vale a pena usar o cache se
+     * ele não estiver, ele mesmo, desatualizado em relação ao período já importado.
+     */
+    private fun ScaleParseResult?.hasNewerPeriodThan(other: ScaleParseResult?): Boolean {
+        val localEnd = this?.periodEnd ?: return false
+        val otherEnd = other?.periodEnd ?: return true
+        return localEnd.isAfter(otherEnd)
     }
 
     /** Metadados mínimos para comparar se um período mudou, sem depender do tipo concreto. */

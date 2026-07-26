@@ -123,3 +123,42 @@ Antes de qualquer alteração futura no parser:
 - adicionar teste quando houver novo caso;
 - rodar `./gradlew clean assembleDebug` quando houver alteração de código;
 - validar importação manual e "Procurar escalas".
+
+## FASE 7k-3 — período variável 26→25 (correção de bug)
+
+O ciclo oficial da escala começa no dia 26 de um mês e termina no dia 25 do mês
+seguinte. A duração real varia (28 a 31 dias) conforme os meses envolvidos —
+não é sempre 30.
+
+**Causa raiz encontrada:** `ScaleWorkbookParser.readScaleDays` iterava as linhas
+da aba `Escala` num intervalo fixo `2..31` (30 linhas) e
+`readStatusesByDate` iterava as colunas da aba `Escalistas` num intervalo fixo
+`3..32` (30 colunas). Qualquer período com 31 dias (ex.: `26/07/2026 a
+25/08/2026`) tinha o último dia cortado silenciosamente: o dia 31 nunca era
+lido da aba `Escala`, e o status desse mesmo dia nunca era lido da aba
+`Escalistas`. O resultado observado era período detectado
+`2026-07-26 a 2026-08-24` com `30 dias` em vez de `2026-07-26 a 2026-08-25`
+com `31 dias`.
+
+**Correção:** os dois limites fixos foram trocados por limites dinâmicos
+baseados no próprio arquivo (`2..lastRowNum` na aba Escala,
+`3 until dateRow.lastCellNum` na aba Escalistas) — o mesmo padrão que já era
+usado em `readCollaborators` e em `DayShiftsReader`. Nenhum limite fixo de 31
+foi introduzido no lugar do de 30; o parser passa a respeitar exatamente as
+datas presentes na planilha, cobrindo 28, 29, 30 ou 31 dias conforme o caso.
+
+**Segundo problema, na propagação do estado:** mesmo com o parser corrigido,
+Hoje e Escala podiam continuar mostrando o período antigo depois de uma
+importação bem-sucedida, porque as duas telas leem
+`LoggedScheduleSyncCoordinator.state.scale ?: ScaleSession.lastParseResult` —
+e `state.scale` (usado pelo fluxo "Troca de escala" Microsoft/Firebase, ver
+spec 31) permanecia com um valor antigo (do cache Firebase ou de um
+`Modo Demo` anterior) mesmo depois de `ScaleSession` já ter sido atualizado
+pela importação. Ver detalhe da correção em
+`docs/spec/31-ANDROID-NOTIFICACOES-CACHE-SYNC.md`, seção "FASE 7k-3".
+
+**Testes:** `ScaleWorkbookParserVariablePeriodTest.kt` cobre período de 31
+dias (jul/ago 2026, com o último dia dependendo só do status na aba
+Escalistas — exercita os dois limites corrigidos), fevereiro em ano comum (28
+dias) e fevereiro em ano bissexto (29 dias). O teste de 30 dias com arquivo
+real (`ScaleWorkbookParserReferenceTest`) continua passando sem alteração.

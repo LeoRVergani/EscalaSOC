@@ -142,6 +142,18 @@ fun ImportScaleScreen(onOpenPlantao: () -> Unit = {}) {
                         originalFileName = result.file.fileName,
                         extension = result.file.extension
                     )
+                    if (saved == null) {
+                        val detail = (parsed.errors + parsed.warnings).joinToString("; ")
+                            .ifBlank { "colaborador ou período não identificado" }
+                        val message = "Não foi possível validar a escala selecionada ($detail). A escala anterior foi mantida."
+                        parseResult = parsed
+                        if (showLocalError) {
+                            errorMessage = message
+                            localState = LocalImportState.Error.name
+                        }
+                        onSuccessMessage?.invoke(message)
+                        return@launch
+                    }
                     Log.d(
                         "EscalaSOCImport",
                         "Arquivo persistido filesDirPath=${saved.persistedFilePath} size=${saved.sizeBytes} originalFileName=${saved.originalFileName}"
@@ -453,17 +465,12 @@ private fun CloudFileCard(
                     scope.launch {
                         runCatching {
                             val downloaded = withContext(Dispatchers.IO) { dropboxRepository.downloadCurrentScale() }
-                            val parsed = coordinator.saveDownloadedScale(
+                            coordinator.saveDownloadedScale(
                                 downloadedFile = downloaded,
                                 originalFileName = "Escala-SOC-Controle-Atual.xls",
                                 extension = "xls",
                                 preferredCollaborator = ScaleSession.selectedCollaborator
-                            )
-                            if (parsed.errors.isNotEmpty()) {
-                                Log.e("EscalaSOCDropbox", "Parser retornou erros para escala Dropbox: ${parsed.errors.joinToString("; ")}")
-                                error("Parser não conseguiu ler a escala Dropbox.")
-                            }
-                            parsed
+                            ) ?: error("Parser não conseguiu ler a escala Dropbox.")
                         }.onSuccess { parsed ->
                             onDownloaded(parsed)
                             message = "Escala importada com sucesso do Dropbox."

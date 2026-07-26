@@ -331,7 +331,13 @@ time.
   fallback.
 - **FASE 7k-3** — `schedule_change_events` (lado dashboard: gerar; lado
   Android: ler, exibir, "Entendi") e notificação de alteração de escala
-  (canal `schedule_changes`).
+  (canal `schedule_changes`). **Ainda não implementada.** O nome "FASE 7k-3"
+  também foi usado, por pedido direto, para uma correção de bug urgente e
+  não relacionada (período variável 26→25 da escala importada localmente) —
+  ver a seção "FASE 7k-3 — correção de bug: período variável 26→25" no fim
+  deste documento. Os dois usos coexistem por coincidência de numeração;
+  quando esta fase (schedule_change_events) for implementada, considerar
+  renumerar para FASE 7k-3b ou 7k-6 para evitar ambiguidade.
 - **FASE 7k-4** — notificações de troca de escala (canal `shift_swaps`),
   cobrindo os três eventos da seção 2(B).
 - **FASE 7k-5** — introduzir `WorkManager` para as checagens periódicas de
@@ -556,3 +562,73 @@ estava.
   uma lista de assignments.
 - Testes reais contra Firestore com um usuário Microsoft autenticado
   continuam pendentes (ver seção de validação).
+
+## FASE 7k-3 — correção de bug: período variável 26→25
+
+Não confundir com o item "FASE 7k-3" da seção 9 (`schedule_change_events`,
+ainda não implementado) — mesma numeração, escopo diferente, coincidência de
+nome pedida diretamente pelo usuário.
+
+### Causa raiz (parte 1 — parser)
+
+Ver `docs/spec/04-PARSER-ESCALA.md`, seção "FASE 7k-3": `ScaleWorkbookParser`
+tinha limites fixos de 30 linhas/colunas que cortavam o 31º dia de qualquer
+período `26→25` de 31 dias (ex.: `26/07/2026 a 25/08/2026` virava
+`26/07/2026 a 24/08/2026` com 30 dias).
+
+### Causa raiz (parte 2 — propagação para Hoje/Escala)
+
+`TodayScreen` e `CalendarScreen` leem
+`LoggedScheduleSyncCoordinator.state.scale ?: ScaleSession.lastParseResult` —
+ou seja, sempre que `state.scale` (o estado do fluxo "Troca de escala"
+Microsoft/Firebase desta mesma spec) não é nulo, ele tem prioridade sobre o
+resultado de uma importação local recém-feita. Antes desta correção, nada
+atualizava `state.scale` quando o usuário importava um `.xls` manualmente ou
+pelo Dropbox (`ScaleSessionCoordinator.saveImportedScale`/
+`saveDownloadedScale` só atualizavam `ScaleSession`), então:
+
+- numa mesma sessão, se `state.scale` já tivesse qualquer valor anterior
+  (cache Firebase de um login anterior, ou o snapshot de `Modo Demo`), Hoje e
+  Escala continuavam mostrando esse valor antigo mesmo depois de "Escala
+  analisada e salva com sucesso" na tela Importar;
+- ao reabrir o app, `AuthGate` chama
+  `ScaleSessionCoordinator.loadPersistedScale()` (atualiza `ScaleSession`
+  corretamente a partir do arquivo persistido) e, logo em seguida,
+  `LoggedScheduleSyncCoordinator.restoreCachedOrLocal()` — que, se existir um
+  cache salvo em `LoggedScheduleCacheStorage` para o e-mail logado (do fluxo
+  Firebase), sobrescrevia `state` com esse cache antigo incondicionalmente.
+
+### Correção
+
+- `LoggedScheduleSyncCoordinator.applyLocalImport(result)` (novo): aplica o
+  resultado de uma importação local imediatamente a `state` (`source =
+  ScheduleSource.LOCAL`), limpando os metadados de período do Firestore
+  (`activeSchedulePeriodId`/`activeScheduleUpdatedAt`) para que a próxima
+  sincronização real (se o usuário estiver logado) não assuma "sem mudança"
+  com base num período de um domínio diferente. Chamado a partir de
+  `ScaleSessionCoordinator.loadPersistedScale`/`saveImportedScale`/
+  `saveDownloadedScale`, logo após `ScaleSession.updateParseResult(...)`.
+- `restoreCachedOrLocal` só usa o cache salvo em disco se ele não estiver
+  desatualizado frente ao período já importado localmente
+  (`ScaleSession.lastParseResult`) — comparação simples por `periodEnd`. Isso
+  evita que um cache Firebase salvo antes da importação local sobreviva a um
+  restart do app e volte a mostrar o período antigo.
+- `ScaleSessionCoordinator.saveImportedScale`/`saveDownloadedScale` passam a
+  retornar `null` (em vez de persistir) quando o resultado do parser não é
+  válido (`errors` não vazio, sem dias, sem colaborador/período) — a escala
+  anterior é preservada. Antes, um parse com erro ainda era salvo como escala
+  ativa (gap real encontrado no fluxo Dropbox: o erro só era checado
+  **depois** de já ter chamado `saveDownloadedScale`).
+
+### Validação manual (emulador, `Modo Demo`)
+
+Importação manual de um arquivo sintético de 31 dias (26/07–25/08/2026, sem
+dados reais) confirmou: período/dias corretos na tela Importar, Hoje e
+Escala refletindo o novo período **sem reiniciar o app**, navegação
+julho→agosto no calendário, e persistência após `force-stop` + reabertura.
+"Procurar escalas" (Dropbox) também foi testado e baixou o arquivo real
+publicado (`Escala-SOC-Controle-Atual.xls`), que já está com o período
+correto (`2026-07-26 a 2026-08-25`, 31 dias) — mesma convergência entre
+importação manual e Dropbox. Login Microsoft real (para exercitar o cache
+Firebase `LoggedScheduleCacheStorage` ponta-a-ponta) não foi testado, mesma
+limitação de OAuth interativo já registrada na FASE 7k-2.

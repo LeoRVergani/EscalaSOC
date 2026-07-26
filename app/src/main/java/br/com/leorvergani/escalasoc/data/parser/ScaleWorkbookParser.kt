@@ -111,7 +111,7 @@ class ScaleWorkbookParser {
         val collaboratorRow = findCollaboratorRow(formatter, collaborator) ?: return emptyMap()
         val statuses = linkedMapOf<LocalDate, String>()
 
-        for (columnIndex in 3..32) {
+        for (columnIndex in 3 until dateRow.lastCellNum.toInt()) {
             val date = dateRow.getCell(columnIndex)?.dateFromCell(formatter, YearFallback)
             if (date == null) continue
             val status = collaboratorRow.getCell(columnIndex)?.text(formatter)?.trim().orEmpty()
@@ -137,7 +137,7 @@ class ScaleWorkbookParser {
         warnings: MutableList<String>
     ): List<ShiftDay> {
         val days = mutableListOf<ShiftDay>()
-        for (rowIndex in 2..31) {
+        for (rowIndex in 2..lastRowNum) {
             val row = getRow(rowIndex) ?: continue
             val date = row.getCell(0)?.dateFromCell(formatter, YearFallback) ?: continue
             val notes = row.getCell(6)?.text(formatter)?.trim()?.takeIf { it.isNotBlank() }

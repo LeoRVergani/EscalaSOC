@@ -34,16 +34,23 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
+        LoggedScheduleSyncCoordinator.applyLocalImport(parsed)
         notificationScheduler.reschedule(parsed)
         return parsed
     }
 
+    /**
+     * Retorna `null` sem tocar em [ScaleSession] nem no armazenamento local quando
+     * [result] não é uma escala válida (erros de parser, sem dias, sem colaborador
+     * ou período) — a escala ativa anterior é preservada nesse caso.
+     */
     fun saveImportedScale(
         sourceUri: android.net.Uri,
         result: ScaleParseResult,
         originalFileName: String,
         extension: String
-    ): SavedScaleMetadata {
+    ): SavedScaleMetadata? {
+        if (!result.isValidForActivation()) return null
         val metadata = localStorage.persistFromUri(
             uri = sourceUri,
             originalFileName = originalFileName,
@@ -62,22 +69,25 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
+        LoggedScheduleSyncCoordinator.applyLocalImport(result)
         notificationScheduler.reschedule(result)
         return metadata
     }
 
+    /** Ver [saveImportedScale] — mesma regra de segurança para a escala baixada do Dropbox. */
     fun saveDownloadedScale(
         downloadedFile: File,
         originalFileName: String,
         extension: String,
         preferredCollaborator: String? = ScaleSession.selectedCollaborator
-    ): ScaleParseResult {
+    ): ScaleParseResult? {
         val parsed = parser.parse(
             file = downloadedFile,
             fileName = originalFileName,
             extension = extension,
             selectedCollaborator = preferredCollaborator
         )
+        if (!parsed.isValidForActivation()) return null
         val metadata = localStorage.persistFromFile(
             sourceFile = downloadedFile,
             originalFileName = originalFileName,
@@ -96,6 +106,7 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
+        LoggedScheduleSyncCoordinator.applyLocalImport(parsed)
         notificationScheduler.reschedule(parsed)
         return parsed
     }
@@ -128,6 +139,14 @@ class ScaleSessionCoordinator(context: Context) {
         val persisted = ScaleSession.persistedFilePath?.let(::File)?.takeIf { it.exists() && it.isFile }
         if (persisted != null) return persisted
         return ScaleSession.cachePath?.let(::File)?.takeIf { it.exists() && it.isFile }
+    }
+
+    private fun ScaleParseResult.isValidForActivation(): Boolean {
+        return errors.isEmpty() &&
+            days.isNotEmpty() &&
+            selectedCollaborator != null &&
+            periodStart != null &&
+            periodEnd != null
     }
 }
 
