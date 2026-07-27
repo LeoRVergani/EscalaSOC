@@ -20,6 +20,7 @@ import br.com.leorvergani.escalasoc.data.storage.PlantaoLocalStorage
 import br.com.leorvergani.escalasoc.data.team.FirestoreTeamRepository
 import br.com.leorvergani.escalasoc.domain.model.PlantaoData
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -37,19 +38,7 @@ object LoggedScheduleSyncCoordinator {
             state = demoState(appContext)
             return
         }
-
-        val cached = withContext(Dispatchers.IO) {
-            LoggedScheduleCacheStorage(appContext).load(userEmail)
-        }
-        if (cached != null && !ScaleSession.lastParseResult.hasNewerPeriodThan(cached.scale)) {
-            applySelectedCollaborator(cached)
-            cached.scale?.let { NotificationScheduler(appContext).reschedule(it) }
-            Log.d(LogTag, "Cache carregado (schemaVersion=${cached.cacheSchemaVersion}, cachedAt=${cached.cachedAt}, assignments=${cached.assignmentsCount}, onCall=${cached.onCallAssignmentsCount}).")
-            state = cached.copy(isLoading = false, errorMessage = null, feedbackMessage = null)
-            return
-        }
-
-        state = localFallbackState(appContext)
+        state = restoreMergedLocalState(appContext)
     }
 
     /**
@@ -57,20 +46,54 @@ object LoggedScheduleSyncCoordinator {
      * estado consumido por Hoje/Escala, sem esperar o próximo [refresh]. Evita que
      * um cache Firebase antigo, já residente em memória desde a abertura do app,
      * continue sendo mostrado depois de uma nova importação bem-sucedida (FASE 7k-3).
+     *
+     * FASE 7k-3a: em vez de substituir [LoggedScheduleState.scale] diretamente, funde
+     * [result] no histórico de até dois períodos ([SchedulePeriodHistoryPolicy]) e só
+     * então recalcula qual período fica selecionado para a data de hoje — assim uma
+     * importação de um período futuro não apaga o período em vigor hoje, e vice-versa.
+     * O histórico é persistido de imediato (chave de convidado quando não há login,
+     * ver [cacheKeyFor]) para sobreviver a um `force-stop`, mesmo sem Firebase.
+     *
+     * Funde com [state.schedulePeriods] **e** com o que já estiver salvo em disco antes
+     * de decidir o resultado — não confia só no em-memória. Logo após um `force-stop`,
+     * `state` começa vazio até algo o preencher; se esta função só olhasse `state`,
+     * qualquer chamada nesse momento (ex.: `ScaleSessionCoordinator.loadPersistedScale`
+     * no início do app) fundiria a partir de um histórico vazio e regravaria o cache
+     * em disco com um único período, apagando o outro que já estava persistido — um bug
+     * real encontrado durante a validação manual desta fase, independente da ordem dos
+     * `LaunchedEffect` em `AuthGate.kt`.
      */
-    fun applyLocalImport(result: ScaleParseResult) {
+    fun applyLocalImport(context: Context, result: ScaleParseResult) {
         if (result.days.isEmpty()) return
-        state = state.copy(
+        val appContext = context.applicationContext
+        val cachedPeriods = LoggedScheduleCacheStorage(appContext).load(cacheKeyFor(UserSession.userEmail))
+            ?.schedulePeriods
+            .orEmpty()
+        val basePeriods = state.schedulePeriods.fold(cachedPeriods) { acc, period ->
+            SchedulePeriodHistoryPolicy.withIncoming(acc, period)
+        }
+        val mergedPeriods = SchedulePeriodHistoryPolicy.withIncoming(basePeriods, result)
+        val selected = SchedulePeriodHistoryPolicy.select(mergedPeriods, LocalDate.now()) ?: result
+        val importedIsSelected = SchedulePeriodHistoryPolicy.samePeriod(selected, result)
+        val nextState = state.copy(
             isLoading = false,
-            source = ScheduleSource.LOCAL,
-            scaleName = result.selectedCollaborator ?: state.scaleName,
-            scale = result,
+            source = if (importedIsSelected) ScheduleSource.LOCAL else state.source,
+            scaleName = selected.selectedCollaborator ?: state.scaleName,
+            scale = selected,
+            schedulePeriods = mergedPeriods,
+            // Assignments do Firebase nunca correspondem a um ScaleParseResult local;
+            // só ficam válidos aqui se o período selecionado continuar sendo o mesmo
+            // de antes (import não mudou qual período está em vigor).
+            scheduleAssignments = if (importedIsSelected) emptyList() else state.scheduleAssignments,
             errorMessage = null,
             feedbackMessage = null,
             memberNotFound = false,
-            activeSchedulePeriodId = null,
-            activeScheduleUpdatedAt = null
+            activeSchedulePeriodId = if (importedIsSelected) null else state.activeSchedulePeriodId,
+            activeScheduleUpdatedAt = if (importedIsSelected) null else state.activeScheduleUpdatedAt,
+            cachedAt = Instant.now()
         )
+        state = nextState
+        LoggedScheduleCacheStorage(appContext).save(cacheKeyFor(UserSession.userEmail), nextState)
     }
 
     /**
@@ -100,7 +123,7 @@ object LoggedScheduleSyncCoordinator {
         return try {
             val userEmail = UserSession.userEmail?.trim()?.lowercase()
             if (userEmail.isNullOrBlank()) {
-                state = localFallbackState(appContext)
+                state = restoreMergedLocalState(appContext)
                 return state
             }
             if (isDemoEmail(userEmail)) {
@@ -152,7 +175,6 @@ object LoggedScheduleSyncCoordinator {
                 isPeriodCurrent(currentSchedulePeriod?.toMetadata(), previous.activeSchedulePeriodId, previous.activeScheduleUpdatedAt)
 
             var scheduleFetchedFresh = false
-            var freshlyFetchedScale: ScaleParseResult? = null
             val scale: ScaleParseResult?
             val assignments: List<ScheduleAssignment>
             val source: ScheduleSource
@@ -187,7 +209,6 @@ object LoggedScheduleSyncCoordinator {
                 activeScheduleUpdatedAt = snapshot?.period?.updatedAt ?: previous.activeScheduleUpdatedAt
                 if (snapshot != null) {
                     scheduleFetchedFresh = true
-                    freshlyFetchedScale = snapshot.scale
                     Log.d(LogTag, "Escala do time $teamId sincronizada por completo (período ${snapshot.period.periodId}, ${snapshot.assignments.size} assignment(s)).")
                 }
             }
@@ -233,6 +254,23 @@ object LoggedScheduleSyncCoordinator {
                 }
             }
 
+            // FASE 7k-3a (Hipótese 1): o período ativo retornado pelo Firestore nunca é
+            // aceito incondicionalmente — funde no histórico de até dois períodos e só
+            // então decide qual fica selecionado para hoje. Um período Firebase mais
+            // antigo (ex.: time ainda não republicou o mês novo) não apaga um período
+            // local mais novo; ele só passa a conviver como período anterior. Se o time
+            // mudou (login de outra pessoa/time), não arrasta o histórico do time
+            // anterior — começa vazio para não misturar escalas de times diferentes.
+            val previousPeriodsForMerge = if (sameTeamAsCache) previous.schedulePeriods else emptyList()
+            val mergedSchedulePeriods = scale?.let { SchedulePeriodHistoryPolicy.withIncoming(previousPeriodsForMerge, it) }
+                ?: previousPeriodsForMerge
+            val selectedScale = SchedulePeriodHistoryPolicy.select(mergedSchedulePeriods, LocalDate.now())
+            val selectedAssignments = when {
+                SchedulePeriodHistoryPolicy.samePeriod(selectedScale, scale) -> assignments
+                SchedulePeriodHistoryPolicy.samePeriod(selectedScale, previous.scale) -> previous.scheduleAssignments
+                else -> emptyList()
+            }
+
             val errorMessage = when {
                 scheduleFailed && fallback.hasScale -> "Não foi possível atualizar. Mantendo dados salvos."
                 scheduleFailed -> "Não foi possível atualizar a escala."
@@ -251,9 +289,10 @@ object LoggedScheduleSyncCoordinator {
                 member = member ?: fallback.member,
                 team = team,
                 teamId = teamId,
-                scaleName = scale?.selectedCollaborator ?: scaleName,
-                scale = scale,
-                scheduleAssignments = assignments,
+                scaleName = selectedScale?.selectedCollaborator ?: scaleName,
+                scale = selectedScale,
+                schedulePeriods = mergedSchedulePeriods,
+                scheduleAssignments = selectedAssignments,
                 plantao = plantao,
                 lastSyncAt = syncedAt,
                 errorMessage = errorMessage,
@@ -267,7 +306,7 @@ object LoggedScheduleSyncCoordinator {
                 } else {
                     null
                 },
-                memberNotFound = !resolution.found && scale == null,
+                memberNotFound = !resolution.found && selectedScale == null,
                 plantaoMessage = plantaoMessage,
                 activeSchedulePeriodId = activeSchedulePeriodId,
                 activeScheduleUpdatedAt = activeScheduleUpdatedAt,
@@ -279,7 +318,12 @@ object LoggedScheduleSyncCoordinator {
             )
 
             applySelectedCollaborator(nextState)
-            freshlyFetchedScale?.let { NotificationScheduler(appContext).reschedule(it) }
+            // Reagenda pelo período SELECIONADO (o que Hoje/Escala mostram), não pelo
+            // que acabou de ser baixado — com o histórico de dois períodos, o que foi
+            // baixado agora pode não ser o que está em vigor hoje.
+            if (scheduleFetchedFresh) {
+                selectedScale?.let { NotificationScheduler(appContext).reschedule(it) }
+            }
             if (contentConfirmedCurrent) {
                 LoggedScheduleCacheStorage(appContext).save(userEmail, nextState)
             }
@@ -300,51 +344,102 @@ object LoggedScheduleSyncCoordinator {
         }
     }
 
-    fun clearState() {
-        state = LoggedScheduleState()
-    }
-
     private suspend fun fallbackFrom(previous: LoggedScheduleState, context: Context): LoggedScheduleState {
         if (previous.hasScale || previous.plantao != null) {
             return previous.copy(isLoading = false, errorMessage = null, feedbackMessage = null)
         }
-        return localFallbackState(context)
+        return restoreMergedLocalState(context)
     }
 
-    private suspend fun localFallbackState(context: Context): LoggedScheduleState {
+    /**
+     * FASE 7k-3a: reconstrói o estado a partir do histórico de até dois períodos —
+     * o que já estiver persistido em [LoggedScheduleCacheStorage] (por e-mail quando
+     * logado, ou pela chave de convidado [cacheKeyFor] quando não há login/Firebase)
+     * fundido com a escala local recém-carregada ([ScaleSession.lastParseResult]).
+     * Funciona igual para uso 100% local/convidado e para usuário Firebase logado —
+     * os dois períodos sobrevivem a reabertura do app mesmo sem login Microsoft, o
+     * que uma versão anterior desta função (que só olhava [ScaleSession]) não fazia.
+     */
+    private suspend fun restoreMergedLocalState(context: Context): LoggedScheduleState {
+        val appContext = context.applicationContext
         val localPlantao = withContext(Dispatchers.IO) {
-            PlantaoLocalStorage(context.applicationContext).load()
+            PlantaoLocalStorage(appContext).load()
         }
+        val cacheKey = cacheKeyFor(UserSession.userEmail)
+        val cached = withContext(Dispatchers.IO) {
+            LoggedScheduleCacheStorage(appContext).load(cacheKey)
+        }
+        val basePeriods = cached?.schedulePeriods.orEmpty()
         val localScale = ScaleSession.lastParseResult
-        return LoggedScheduleState(
-            source = if (localScale != null) ScheduleSource.LOCAL else ScheduleSource.NONE,
-            scaleName = localScale?.selectedCollaborator ?: ScaleSession.selectedCollaborator,
-            scale = localScale,
-            plantao = localPlantao
+        val mergedPeriods = localScale?.let { SchedulePeriodHistoryPolicy.withIncoming(basePeriods, it) } ?: basePeriods
+        val selected = SchedulePeriodHistoryPolicy.select(mergedPeriods, LocalDate.now()) ?: localScale
+        val assignmentsForSelected = if (SchedulePeriodHistoryPolicy.samePeriod(selected, cached?.scale)) {
+            cached?.scheduleAssignments.orEmpty()
+        } else {
+            emptyList()
+        }
+        val restored = (cached ?: LoggedScheduleState()).copy(
+            isLoading = false,
+            source = if (SchedulePeriodHistoryPolicy.samePeriod(selected, localScale)) ScheduleSource.LOCAL else cached?.source ?: ScheduleSource.NONE,
+            scaleName = selected?.selectedCollaborator ?: cached?.scaleName ?: ScaleSession.selectedCollaborator,
+            scale = selected,
+            schedulePeriods = mergedPeriods,
+            scheduleAssignments = assignmentsForSelected,
+            plantao = cached?.plantao ?: localPlantao,
+            errorMessage = null,
+            feedbackMessage = null
         )
+        applySelectedCollaborator(restored)
+        selected?.let { NotificationScheduler(appContext).reschedule(it) }
+        if (mergedPeriods != basePeriods) {
+            // Um import local novo entrou no histórico desde o último save — persiste
+            // já, mesmo sem Firebase, para sobreviver a um force-stop (ver seção 2 da
+            // spec, "persistir as duas escalas no dispositivo").
+            LoggedScheduleCacheStorage(appContext).save(cacheKey, restored)
+        }
+        Log.d(LogTag, "Estado local/cache restaurado (cacheKey=$cacheKey, períodos=${mergedPeriods.size}).")
+        return restored
     }
 
+    /** Chave usada em [LoggedScheduleCacheStorage]: e-mail normalizado quando logado, ou uma
+     * chave fixa de convidado quando não há login — mantém o histórico local isolado do de
+     * qualquer conta Firebase, e vice-versa, sem misturar dados entre os dois modos. */
+    private fun cacheKeyFor(userEmail: String?): String =
+        userEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: GuestCacheKey
+
+    /**
+     * FASE 7k-3a: reaproveita [restoreMergedLocalState] (mesmo mecanismo de histórico
+     * de dois períodos usado fora do Modo Demo) em vez de montar `scale`/`plantao`
+     * na mão sem olhar [SchedulePeriodHistoryPolicy]. Antes, `demoState` descartava
+     * silenciosamente qualquer `schedulePeriods` já calculado — um segundo import
+     * dentro do Modo Demo sempre "vencia", mesmo em datas em que o período anterior
+     * deveria continuar valendo. `cacheKeyFor` usa o e-mail do próprio usuário demo
+     * (cada `DemoUser` tem o seu), então o histórico de um usuário demo nunca se
+     * mistura com o de outro nem com o de uma conta real/convidado.
+     *
+     * FASE 7k-3a: agora que [restoreCachedOrLocal] (que chama esta função) roda
+     * ANTES de `ScaleSessionCoordinator.loadPersistedScale()` em `AuthGate` (ver
+     * comentário lá), `ScaleSession.lastParseResult` ainda pode estar `null` neste
+     * ponto mesmo quando já existe um arquivo local persistido — carregamos aqui
+     * explicitamente antes de checar `== null`, senão o Modo Demo gerava uma escala
+     * sintética nova a cada reabertura do app, mesmo com uma escala real já
+     * importada.
+     */
     private suspend fun demoState(context: Context): LoggedScheduleState {
+        val appContext = context.applicationContext
         val demoUser = DemoUser.entries.firstOrNull { demo ->
             demo.email.equals(UserSession.userEmail?.trim(), ignoreCase = true)
         }
+        if (demoUser != null) {
+            ScaleSessionCoordinator(appContext).loadPersistedScale()
+        }
         if (demoUser != null && ScaleSession.lastParseResult == null) {
             withContext(Dispatchers.IO) {
-                loadDemoScale(context.applicationContext, demoUser.scaleName)
-                loadDemoPlantao(context.applicationContext)
+                loadDemoScale(appContext, demoUser.scaleName)
+                loadDemoPlantao(appContext)
             }
         }
-        val demoPlantao = withContext(Dispatchers.IO) {
-            PlantaoLocalStorage(context.applicationContext).load()
-        }
-        val scale = ScaleSession.lastParseResult
-        return LoggedScheduleState(
-            source = ScheduleSource.DEMO,
-            teamId = "soc-demo",
-            scaleName = scale?.selectedCollaborator ?: ScaleSession.selectedCollaborator,
-            scale = scale,
-            plantao = demoPlantao
-        )
+        return restoreMergedLocalState(appContext).copy(source = ScheduleSource.DEMO, teamId = "soc-demo")
     }
 
     private fun applySelectedCollaborator(nextState: LoggedScheduleState) {
@@ -356,17 +451,6 @@ object LoggedScheduleSyncCoordinator {
     private fun isDemoEmail(email: String?): Boolean {
         val normalizedEmail = email?.trim()?.lowercase() ?: return false
         return DemoUser.entries.any { it.email.equals(normalizedEmail, ignoreCase = true) }
-    }
-
-    /**
-     * Um arquivo importado localmente (manual ou Dropbox) não pode ficar preso
-     * atrás de um cache Firebase salvo antes dele: só vale a pena usar o cache se
-     * ele não estiver, ele mesmo, desatualizado em relação ao período já importado.
-     */
-    private fun ScaleParseResult?.hasNewerPeriodThan(other: ScaleParseResult?): Boolean {
-        val localEnd = this?.periodEnd ?: return false
-        val otherEnd = other?.periodEnd ?: return true
-        return localEnd.isAfter(otherEnd)
     }
 
     /** Metadados mínimos para comparar se um período mudou, sem depender do tipo concreto. */
@@ -382,5 +466,6 @@ object LoggedScheduleSyncCoordinator {
     }
 
     private const val DefaultTeamId = "soc"
+    private const val GuestCacheKey = "local-guest"
     private const val LogTag = "EscalaSOCGlobalSync"
 }

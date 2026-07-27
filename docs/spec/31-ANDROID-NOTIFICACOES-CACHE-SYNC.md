@@ -632,3 +632,271 @@ correto (`2026-07-26 a 2026-08-25`, 31 dias) — mesma convergência entre
 importação manual e Dropbox. Login Microsoft real (para exercitar o cache
 Firebase `LoggedScheduleCacheStorage` ponta-a-ponta) não foi testado, mesma
 limitação de OAuth interativo já registrada na FASE 7k-2.
+
+## FASE 7k-3a — histórico de dois períodos e publicação do Plantão Firebase
+
+A FASE 7k-3 corrigiu o parser e a propagação da importação local para
+Hoje/Escala, mas dois defeitos relacionados continuavam presentes: (1) a
+proteção de `restoreCachedOrLocal` contra cache Firebase antigo não cobria o
+`refresh()` (a sincronização de rede em si), e (2) publicar um período de
+Plantão pelo fluxo ADM não fazia o plantão aparecer no app.
+
+### Causa raiz 1 — `refresh()` aceitava o período do Firestore incondicionalmente
+
+`LoggedScheduleSyncCoordinator.refresh()` sempre atribuía
+`scale = snapshot?.scale ?: fallback.scale` a partir do que
+`ActiveScheduleGateway.loadActiveScheduleSnapshot` retornasse, sem comparar
+com o período que já estava em uso. Um período Firebase `active = true`, mas
+mais antigo que uma escala local recém-importada (ex.: time ainda não
+republicou o mês novo), sobrescrevia a escala local mais nova assim que o
+usuário fizesse login/sincronizasse — a proteção da FASE 7k-3 só cobria a
+restauração de cache (`restoreCachedOrLocal`), não a sincronização de rede.
+
+### Causa raiz 2 — modelo de estado guardava só um período
+
+`LoggedScheduleState`/`ScaleSession`/`LoggedScheduleCacheStorage` guardavam
+um único `ScaleParseResult` por vez. A regra oficial (início dia 26, fim dia
+25 do mês seguinte) não deixa as duas escalas coexistirem sozinhas — algo
+precisa decidir qual das duas está "em vigor" para a data de hoje, e nada
+fazia essa decisão; a escala mais recentemente processada sempre vencia,
+mesmo em datas (ex.: dia 25) em que o período anterior ainda deveria valer.
+
+### Causa raiz 3 — `publishOnCallPeriod` não ativava os assignments
+
+Confirmado em código (não só hipótese): `OnCallAssignment`, ao contrário de
+`ScheduleAssignment` (que não tem campo `active`), carrega seu próprio
+`active`, sempre gravado como `false` pela prévia
+(`ScheduleImportPreviewWriter.saveOnCallPreview`, linha
+`assignment.copy(sourceFileId = sourceFileId, active = false)`).
+`SchedulePublishService.publishOnCallPeriod()` só alternava
+`OnCallPeriod.active` — nunca tocava nos assignments. Resultado: o período
+ficava `active = true`, mas `ActiveScheduleGateway.loadActiveOnCallResult()`
+filtra `assignments.filter { it.active }` e encontrava a lista sempre vazia,
+então retornava `null` ("Nenhum plantão publicado") para sempre, mesmo com o
+período oficialmente publicado.
+
+### Contrato de dois períodos
+
+Nova política pura e testável,
+`data/session/SchedulePeriodHistoryPolicy.kt` (sem Android, sem singleton):
+
+- `withIncoming(current, incoming)`: funde um `ScaleParseResult` novo numa
+  lista de no máximo 2, deduplicando por `periodStart`/`periodEnd` (a versão
+  mais recente do mesmo período vence) e descartando só o mais antigo dos
+  três quando um terceiro chega;
+- `select(entries, referenceDate)`: escolhe o período que contém
+  `referenceDate`; senão o período futuro mais próximo; senão o mais
+  recente. `referenceDate` é sempre passado de fora — nunca
+  `LocalDate.now()` dentro da política — por isso os 11 testes em
+  `SchedulePeriodHistoryPolicyTest` fixam datas sem depender do relógio real.
+
+`LoggedScheduleState.scale` continua sendo o período **selecionado** (o que
+Hoje/Escala/Alertas consomem, sem nenhuma mudança nessas telas); o campo novo
+`schedulePeriods: List<ScaleParseResult>` guarda o histórico de até dois
+períodos de onde `scale` é derivado. `scheduleAssignments` (só existe para
+períodos vindos do Firebase) é limpo para lista vazia sempre que o período
+selecionado muda para um que não tem assignments correspondentes — evita
+associar atribuições de um período a outro.
+
+### Onde o histórico é mantido e persistido
+
+`LoggedScheduleSyncCoordinator.applyLocalImport` (chamado pelas 3 funções de
+`ScaleSessionCoordinator` que processam uma importação local/Dropbox) funde o
+resultado no histórico e grava imediatamente em `LoggedScheduleCacheStorage`,
+usando **o e-mail logado quando há sessão Firebase/Demo, ou uma chave fixa de
+convidado (`"local-guest"`) quando não há** (`cacheKeyFor`). Isso significa
+que o histórico de duas escalas funciona igual com ou sem login Microsoft —
+requisito explícito desta fase, já que o cenário de validação principal
+(importar duas planilhas locais) não depende de Firebase. `refresh()` funde
+o período retornado pelo Firestore no mesmo histórico (`previous.schedulePeriods`,
+zerado se o time mudou desde o cache anterior, para nunca misturar times)
+antes de decidir qual período fica selecionado — corrige a Causa raiz 1.
+
+`restoreCachedOrLocal`/`refresh()` foram unificados em uma única função
+privada, `restoreMergedLocalState`, que: carrega o cache pela chave certa
+(e-mail, Demo ou convidado); funde com `ScaleSession.lastParseResult`;
+seleciona pela data de hoje; e persiste de volta se o histórico mudou.
+`AuthGate.kt` teve duas mudanças: (1) o ramo "não está logado" chamava
+`LoggedScheduleSyncCoordinator.clearState()` (apagava tudo, inclusive o
+histórico local/convidado) — passou a chamar `restoreCachedOrLocal(context)`,
+que já isola corretamente por chave e não arrasta dados Firebase de uma conta
+anterior para a visão de convidado (`clearState()` ficou sem nenhum chamador
+e foi removida); (2) a ordem das duas primeiras chamadas do `LaunchedEffect`
+inicial foi invertida — ver subseção seguinte, que documenta um bug real
+encontrado só na validação manual em aparelho, não durante a implementação.
+
+### Bug encontrado na validação manual: histórico perdido após `force-stop`
+
+A implementação inicial (só com `applyLocalImport` fundindo
+`state.schedulePeriods`, o histórico **em memória**) passou nos 24 testes
+automatizados, mas falhou num teste manual real no emulador: importar duas
+planilhas, fechar com `force-stop` e reabrir apagava um dos dois períodos.
+Causa raiz, em duas partes:
+
+1. **Ordem dos `LaunchedEffect` em `AuthGate.kt`.** A ordem original era
+   `loadPersistedScale()` (dispara `applyLocalImport`) antes de
+   `restoreCachedOrLocal()`. Depois de um `force-stop`, o processo é novo e
+   `LoggedScheduleSyncCoordinator.state` começa vazio
+   (`schedulePeriods = []`) até algo o preencher. Se `applyLocalImport` roda
+   primeiro, ele funde a partir desse histórico vazio e **regrava o cache em
+   disco com um único período**, apagando o outro que já estava persistido —
+   `restoreCachedOrLocal`, que rodaria em seguida e traria o histórico rico
+   de volta, chega tarde demais. Corrigido invertendo a ordem: agora
+   `restoreCachedOrLocal()` roda primeiro (carrega o histórico do disco para
+   `state`), só depois `loadPersistedScale()` (funde a partir de um `state`
+   já quente).
+2. **Mesmo bug, segunda ocorrência, via `demoState()`.** Depois de corrigido
+   (1), o mesmo sintoma reapareceu especificamente no Modo Demo: `demoState()`
+   decide se gera uma escala sintética nova checando
+   `ScaleSession.lastParseResult == null` — com a nova ordem, esse campo
+   ainda podia estar vazio no momento do check (o `loadPersistedScale()`
+   "de verdade" só rodaria depois, em `AuthGate`). `demoState()` passou a
+   chamar `ScaleSessionCoordinator.loadPersistedScale()` ela mesma antes de
+   checar, mas isso reintroduziu o problema (1) por um caminho diferente:
+   esse `loadPersistedScale()` interno também disparava `applyLocalImport`
+   contra um `state` ainda frio.
+
+   A correção definitiva (que elimina a fragilidade de ordem por completo,
+   em vez de só reordenar chamadas) foi tornar **`applyLocalImport` seguro
+   contra estado frio**: em vez de fundir só com `state.schedulePeriods` (em
+   memória), ele agora também lê o histórico já salvo em
+   `LoggedScheduleCacheStorage` e funde os dois antes de decidir o resultado
+   final. Isso significa que não importa qual código chama
+   `applyLocalImport` primeiro nem se `state` acabou de ser resetado por um
+   `force-stop` — o histórico em disco nunca é substituído por um
+   subconjunto dele mesmo.
+
+Nenhum teste automatizado cobria esse cenário (reinício de processo real)
+porque `LoggedScheduleSyncCoordinator`/`ScaleSessionCoordinator` dependem de
+`android.content.Context` e não há Robolectric no projeto — só foi
+encontrado validando manualmente no emulador (ver seção de validação
+manual). Fica registrado como lição: para este tipo de bug de ordenação
+entre inicialização de processo e cache em disco, a validação manual real
+(não só testes de unidade da lógica pura) é indispensável.
+
+### Compatibilidade do cache
+
+`LOGGED_SCHEDULE_CACHE_SCHEMA_VERSION` subiu de 2 para 3.
+`LoggedScheduleCacheStorage` grava um array novo, `schedulePeriods`; ao ler
+um cache salvo antes desta fase (sem essa chave), cai para
+`listOfNotNull(scale)` — o único período que já existia vira um histórico de
+um item só, sem quebrar a leitura.
+
+### Publicação do Plantão
+
+`SchedulePublishService.publishOnCallPeriod()`: lê e valida tudo antes de
+gravar (período alvo existe, tem assignments — falha antes de qualquer
+escrita se estiver vazio); desativa os períodos anteriores **e seus
+assignments**; ativa os assignments do período alvo; só então ativa o
+período alvo e atualiza `publishedAt`/`publishedBy`; atualiza o `ImportJob`
+por último. `deactivateOnCallPeriod()` desativa período e assignments
+juntos. Nenhuma collection, regra do Firestore ou o fluxo de
+`publishSchedulePeriod`/`deactivateSchedulePeriod` (que não precisa disso —
+`ScheduleAssignment` não tem campo `active`) foi alterado.
+
+### `PlantaoScreen` — nenhuma mudança necessária
+
+Confirmado em código: `effectivePlantaoData = syncState.plantao ?:
+plantaoData` já prioriza o Plantão sincronizado do Firebase, com o
+armazenamento local (`PlantaoLocalStorage`) só como fallback quando não há
+nada do Firebase. O requisito 5 da fase já estava satisfeito antes desta
+correção.
+
+### Testes adicionados
+
+- `SchedulePeriodHistoryPolicyTest` (11 testes): mantém período anterior +
+  atual; seleção dia 25 vs. dia 26; dedup de versão repetida do mesmo
+  período; terceiro período descarta só o mais antigo; Firebase antigo não
+  apaga local mais novo; Firebase atual selecionável; seleção por período
+  futuro mais próximo / mais recente; histórico vazio; período sem datas
+  válidas é ignorado.
+- `SchedulePublishServiceOnCallTest` (8 testes, com fakes em memória de
+  `OnCallRepository`/`ImportJobRepository`/`ScheduleRepository`, sem tocar
+  Firebase real): publicar ativa período e assignments do alvo; período e
+  assignments anteriores são desativados; desativar período desativa
+  assignments; período alvo vazio falha antes de qualquer alteração;
+  `ImportJob` só vira `PUBLISHED` após sucesso; falha de repositório não é
+  reportada como publicação concluída.
+- Red→green demonstrado para `SchedulePublishServiceOnCallTest`: com
+  `git stash` temporário do arquivo revertendo `SchedulePublishService.kt`
+  para a versão anterior (só alterna `active` do período), 5 dos 8 testes
+  falharam; restaurada a correção, os 8 voltaram a passar.
+- Regressão: `ScaleWorkbookParserReferenceTest`,
+  `ScaleWorkbookParserVariablePeriodTest` e `ExampleUnitTest` continuam
+  passando (24 testes no total, 0 falhas).
+
+### Validação manual no emulador (Cenário A completo)
+
+Executada de fato no emulador (`~/scripts/start-emulator.sh`, AVD
+`EscalaSOC_API_37`), instalando o APK debug gerado por esta fase e usando
+Modo Demo (usuário "Teste SOC A") como o caminho local/convidado acessível
+sem login Microsoft interativo:
+
+1. Modo Demo gera a escala sintética padrão (30 dias, `26/07 a 24/08/2026`,
+   já que o relógio do emulador estava em `26/07/2026`).
+2. Importado manualmente (seletor de arquivo real, não simulado) o arquivo
+   de referência `referencias/escala-real/Escala-SOC-Controle-Julho.xls`
+   (`26/06 a 25/07/2026`, 30 dias) — tela Importar confirmou período e
+   contagem corretos.
+3. Hoje continuou mostrando o período **novo** (`26 jul. - 24 ago. 2026`),
+   não o recém-importado — confirma que um período mais antigo não substitui
+   o vigente.
+4. `force-stop` + reabertura, ainda em `26/07`: Hoje manteve o mesmo período
+   novo (não regenerou uma terceira escala sintética nem voltou para a
+   antiga) — é o teste que expôs e depois confirmou a correção dos dois bugs
+   de ordenação descritos acima.
+5. Data do sistema alterada para `25/07/2026` (via tela de sistema
+   Configurações > Data e hora, com "Automática" desligada temporariamente —
+   não foi possível ajustar o relógio via `adb shell date` porque o
+   `adbd` deste emulador não roda como root em builds de produção) +
+   `force-stop` + reabertura: Hoje passou a mostrar o período **anterior**
+   (`26 jun. - 25 jul. 2026`) — confirma a seleção "dia 25 usa o período
+   anterior".
+6. Data devolvida para `26/07/2026` + `force-stop` + reabertura: Hoje voltou
+   a mostrar o período novo (`26 jul. - 24 ago. 2026`), o mesmo de antes —
+   não regenerou outra escala sintética, confirmando que o histórico
+   persistido sobrevive ao ciclo completo de ida e volta.
+7. Configuração de data devolvida para "Automática" ao final.
+
+Esse ciclo (dois períodos → `force-stop` → dia 25 → `force-stop` → dia 26 →
+`force-stop`) foi o que efetivamente encontrou os dois bugs de ordenação
+registrados na subseção anterior — nenhum dos 24 testes automatizados
+cobria reinício de processo real, porque isso depende de
+`android.content.Context`/`SharedPreferences` reais, fora do alcance de
+testes JVM puros sem Robolectric (não adicionado nesta fase).
+
+### Limitações e riscos residuais
+
+- Sem transação real nos repositórios Firestore atuais
+  (`FirestoreOnCallRepository`): `publishOnCallPeriod`/`deactivateOnCallPeriod`
+  reduzem a janela de estado parcial fazendo todas as leituras/validações
+  antes de qualquer escrita, mas uma falha **no meio** das escritas (ex.: rede
+  cai depois de desativar o período anterior mas antes de ativar o novo)
+  ainda pode deixar o Firestore num estado intermediário — não há rollback
+  automático. Mesma limitação já registrada para `publishSchedulePeriod` (não
+  alterado nesta fase).
+- Histórico de dois períodos e assignments Firebase (`scheduleAssignments`)
+  não têm uma amarração forte a `teamId`/colaborador dentro do próprio
+  `ScaleParseResult` (esse tipo não carrega identidade de time) — a
+  separação por time depende de `sameTeamAsCache` em `refresh()` e da chave
+  de cache (e-mail/convidado); um cenário teórico de local import cruzando
+  times diferentes no mesmo aparelho não foi endurecido, por não existir
+  hoje em produção (um time por instalação).
+- Login Microsoft real + Firestore real não foi validado ponta-a-ponta
+  nesta fase (mesma limitação de OAuth interativo já registrada em fases
+  anteriores) — a correção da Hipótese 1 (`refresh()` não aceita mais o
+  período do Firestore incondicionalmente) foi validada por leitura
+  cuidadosa do código e pelos testes automatizados de
+  `SchedulePeriodHistoryPolicy`, não por um teste real contra um time
+  Firebase com dado publicado antigo. O fluxo local/convidado (Modo Demo),
+  em contraste, **foi** validado ponta-a-ponta no emulador real, incluindo
+  reinício de processo (`force-stop`) e troca de data do sistema — ver seção
+  de validação manual acima. Foi justamente essa validação manual real, e
+  não os testes automatizados, que encontrou os dois bugs de ordenação
+  descritos nesta fase — reforça que testes de unidade da política pura não
+  substituem validação de integração num aparelho/emulador real para este
+  tipo de código dependente de `Context`/ciclo de vida do processo.
+- Publicação real do Plantão (`SchedulePublishService.publishOnCallPeriod`)
+  foi validada só com fakes em memória (`SchedulePublishServiceOnCallTest`),
+  não contra um projeto Firebase real — não foi criado nem usado nenhum
+  ambiente Firebase de teste nesta fase.

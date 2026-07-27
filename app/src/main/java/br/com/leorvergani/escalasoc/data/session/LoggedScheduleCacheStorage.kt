@@ -20,11 +20,12 @@ import org.json.JSONObject
 /**
  * Versão do formato JSON persistido por [LoggedScheduleCacheStorage].
  * Incrementar sempre que um campo novo e obrigatório para a leitura correta
- * do cache for adicionado (FASE 7k-2 introduziu os metadados leves de sync).
+ * do cache for adicionado (FASE 7k-2 introduziu os metadados leves de sync;
+ * FASE 7k-3a introduziu o histórico de dois períodos, `schedulePeriods`).
  * Um cache salvo numa versão anterior continua carregando normalmente — os
  * campos novos apenas voltam `null`/default (ver [LoggedScheduleCacheStorage.load]).
  */
-const val LOGGED_SCHEDULE_CACHE_SCHEMA_VERSION = 2
+const val LOGGED_SCHEDULE_CACHE_SCHEMA_VERSION = 3
 
 class LoggedScheduleCacheStorage(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PreferencesName, Context.MODE_PRIVATE)
@@ -47,6 +48,11 @@ class LoggedScheduleCacheStorage(context: Context) {
                 teamId = json.stringOrNull("teamId"),
                 scaleName = json.stringOrNull("scaleName"),
                 scale = json.optJSONObject("scale")?.toScaleParseResult(),
+                // FASE 7k-3a: cache salvo antes desta fase (schema < 3) não tem
+                // "schedulePeriods" — cai para o único "scale" que já existia, como
+                // histórico de um item só (compatibilidade, ver seção 2 da spec).
+                schedulePeriods = json.optJSONArray("schedulePeriods")?.toScaleParseResults()
+                    ?: listOfNotNull(json.optJSONObject("scale")?.toScaleParseResult()),
                 scheduleAssignments = json.optJSONArray("scheduleAssignments").toScheduleAssignments(),
                 plantao = json.optJSONObject("plantao")?.toPlantaoData(),
                 lastSyncAt = json.stringOrNull("lastSyncAt")?.let(Instant::parse),
@@ -75,6 +81,7 @@ class LoggedScheduleCacheStorage(context: Context) {
             .putNullable("teamId", state.teamId)
             .putNullable("scaleName", state.scaleName)
             .putNullable("scale", state.scale?.toJson())
+            .put("schedulePeriods", state.schedulePeriods.toJsonScaleParseResultArray())
             .put("scheduleAssignments", state.scheduleAssignments.toJsonScheduleAssignmentArray())
             .putNullable("plantao", state.plantao?.toJson())
             .putNullable("lastSyncAt", state.lastSyncAt?.toString())
@@ -289,6 +296,14 @@ class LoggedScheduleCacheStorage(context: Context) {
 
     private fun List<ScheduleAssignment>.toJsonScheduleAssignmentArray(): JSONArray = JSONArray().also { array ->
         forEach { array.put(it.toJson()) }
+    }
+
+    private fun List<ScaleParseResult>.toJsonScaleParseResultArray(): JSONArray = JSONArray().also { array ->
+        forEach { array.put(it.toJson()) }
+    }
+
+    private fun JSONArray.toScaleParseResults(): List<ScaleParseResult> {
+        return (0 until length()).map { getJSONObject(it).toScaleParseResult() }
     }
 
     private fun List<PlantaoShift>.toJsonPlantaoShiftArray(): JSONArray = JSONArray().also { array ->

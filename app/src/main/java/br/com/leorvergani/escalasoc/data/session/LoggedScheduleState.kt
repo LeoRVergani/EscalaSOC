@@ -22,6 +22,15 @@ data class LoggedScheduleState(
     val teamId: String? = null,
     val scaleName: String? = null,
     val scale: ScaleParseResult? = null,
+    // ---- FASE 7k-3a: histórico de até dois períodos (docs/spec/31, seção "FASE 7k-3a") ----
+    /**
+     * Os até dois períodos de escala válidos mais recentes (anterior + atual),
+     * mantidos por [SchedulePeriodHistoryPolicy]. [scale] acima continua sendo o
+     * período SELECIONADO — o que Hoje/Escala/Alertas devem usar — derivado deste
+     * histórico via `SchedulePeriodHistoryPolicy.select(schedulePeriods, hoje)` toda
+     * vez que o histórico muda (import local) ou que o app é reaberto/sincronizado.
+     */
+    val schedulePeriods: List<ScaleParseResult> = emptyList(),
     val scheduleAssignments: List<ScheduleAssignment> = emptyList(),
     val plantao: PlantaoData? = null,
     val lastSyncAt: Instant? = null,

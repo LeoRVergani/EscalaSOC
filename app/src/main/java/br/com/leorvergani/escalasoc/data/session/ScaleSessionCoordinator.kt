@@ -34,7 +34,7 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
-        LoggedScheduleSyncCoordinator.applyLocalImport(parsed)
+        LoggedScheduleSyncCoordinator.applyLocalImport(appContext, parsed)
         notificationScheduler.reschedule(parsed)
         return parsed
     }
@@ -69,7 +69,7 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
-        LoggedScheduleSyncCoordinator.applyLocalImport(result)
+        LoggedScheduleSyncCoordinator.applyLocalImport(appContext, result)
         notificationScheduler.reschedule(result)
         return metadata
     }
@@ -106,7 +106,7 @@ class ScaleSessionCoordinator(context: Context) {
             fileSizeBytes = metadata.sizeBytes,
             fileExtension = metadata.extension
         )
-        LoggedScheduleSyncCoordinator.applyLocalImport(parsed)
+        LoggedScheduleSyncCoordinator.applyLocalImport(appContext, parsed)
         notificationScheduler.reschedule(parsed)
         return parsed
     }

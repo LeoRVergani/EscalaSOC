@@ -67,6 +67,20 @@ class SchedulePublishService(
         }
     }
 
+    /**
+     * FASE 7k-3a: `OnCallAssignment` (ao contrário de `ScheduleAssignment`, que não
+     * tem campo `active`) carrega seu próprio `active`, sempre gravado como `false`
+     * pelo preview (`ScheduleImportPreviewWriter.saveOnCallPreview`). Publicar só o
+     * período deixava os assignments permanentemente inativos — o app nunca via o
+     * plantão publicado, mesmo com o período `active = true`
+     * (`ActiveScheduleGateway.loadActiveOnCallResult` filtra `assignment.active`).
+     * Por isso a publicação/desativação aqui precisa ativar/desativar período E
+     * assignments juntos.
+     *
+     * Sem transação real disponível nos repositórios atuais: todas as leituras e
+     * validações abaixo acontecem antes de qualquer gravação, para reduzir (sem
+     * eliminar) o risco de estado parcial se uma escrita falhar no meio do caminho.
+     */
     suspend fun publishOnCallPeriod(
         teamId: String,
         periodId: String,
@@ -76,15 +90,29 @@ class SchedulePublishService(
             val periods = onCallRepository.listOnCallPeriods(teamId).getOrThrow()
             val target = periods.firstOrNull { it.periodId == periodId }
                 ?: error("Período de plantão não encontrado.")
+            val targetAssignments = onCallRepository.listOnCallAssignments(teamId, periodId).getOrThrow()
+            if (targetAssignments.isEmpty()) {
+                error("Período de plantão não possui plantões associados; publicação abortada.")
+            }
+
+            val periodsToDeactivate = periods.filter { it.active && it.periodId != periodId }
+            val assignmentsToDeactivate = periodsToDeactivate.associateWith { period ->
+                onCallRepository.listOnCallAssignments(teamId, period.periodId).getOrThrow().filter { it.active }
+            }
+
+            // Só gravações a partir daqui — leituras e validações já concluídas acima.
             val now = Instant.now()
 
-            periods
-                .filter { it.active && it.periodId != periodId }
-                .forEach { period ->
-                    onCallRepository
-                        .upsertOnCallPeriod(period.copy(active = false, updatedAt = now))
-                        .getOrThrow()
+            periodsToDeactivate.forEach { period ->
+                assignmentsToDeactivate.getValue(period).forEach { assignment ->
+                    onCallRepository.upsertOnCallAssignment(assignment.copy(active = false, updatedAt = now)).getOrThrow()
                 }
+                onCallRepository.upsertOnCallPeriod(period.copy(active = false, updatedAt = now)).getOrThrow()
+            }
+
+            targetAssignments.forEach { assignment ->
+                onCallRepository.upsertOnCallAssignment(assignment.copy(active = true, updatedAt = now)).getOrThrow()
+            }
 
             onCallRepository
                 .upsertOnCallPeriod(
@@ -118,9 +146,17 @@ class SchedulePublishService(
                 .getOrThrow()
                 .firstOrNull { it.periodId == periodId }
                 ?: error("Período de plantão não encontrado.")
+            val assignments = onCallRepository
+                .listOnCallAssignments(teamId, periodId)
+                .getOrThrow()
+                .filter { it.active }
 
+            val now = Instant.now()
+            assignments.forEach { assignment ->
+                onCallRepository.upsertOnCallAssignment(assignment.copy(active = false, updatedAt = now)).getOrThrow()
+            }
             onCallRepository
-                .upsertOnCallPeriod(period.copy(active = false, updatedAt = Instant.now()))
+                .upsertOnCallPeriod(period.copy(active = false, updatedAt = now))
                 .getOrThrow()
         }
     }
