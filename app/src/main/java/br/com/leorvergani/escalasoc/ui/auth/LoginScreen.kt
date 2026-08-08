@@ -20,8 +20,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.BuildConfig
 import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.demo.loginAsDemoUser
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciAuthManager
 import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAuthManager
 import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftGraphClient
 import br.com.leorvergani.escalasoc.data.session.UserSession
@@ -62,6 +65,11 @@ fun LoginScreen() {
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDemoOptions by remember { mutableStateOf(false) }
     var isDemoLoading by remember { mutableStateOf(false) }
+    var showEscalaIciDialog by remember { mutableStateOf(false) }
+    var isEscalaIciLoading by remember { mutableStateOf(false) }
+    var escalaIciEmail by remember { mutableStateOf("") }
+    var escalaIciSenha by remember { mutableStateOf("") }
+    var escalaIciError by remember { mutableStateOf<String?>(null) }
 
     fun onLoginClick() {
         if (activity == null) {
@@ -93,6 +101,32 @@ fun LoginScreen() {
                 }
             }.onFailure {
                 errorMessage = "Não foi possível conectar com a conta Microsoft. Tente novamente."
+            }
+        }
+    }
+
+    fun onEscalaIciLogin() {
+        if (isEscalaIciLoading) return
+        escalaIciError = null
+        isEscalaIciLoading = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                EscalaIciAuthManager().signIn(escalaIciEmail, escalaIciSenha)
+            }
+            isEscalaIciLoading = false
+            result.onSuccess { user ->
+                val email = user.email.orEmpty().trim().lowercase()
+                if (email.isBlank()) {
+                    escalaIciError = "Não foi possível identificar a conta."
+                } else {
+                    storage.userEmail = email
+                    storage.userDisplayName = null
+                    UserSession.update(email, null)
+                    showEscalaIciDialog = false
+                    escalaIciSenha = ""
+                }
+            }.onFailure {
+                escalaIciError = "Não foi possível autenticar no Firebase (Emulator/staging)."
             }
         }
     }
@@ -180,6 +214,18 @@ fun LoginScreen() {
                 ) {
                     Text("Modo Demo", color = if (isDemoLoading) SocOnSurfaceVariant else SocPrimary)
                 }
+                TextButton(
+                    enabled = !isEscalaIciLoading,
+                    onClick = {
+                        escalaIciError = null
+                        showEscalaIciDialog = true
+                    }
+                ) {
+                    Text(
+                        "Firebase ICI (teste)",
+                        color = if (isEscalaIciLoading) SocOnSurfaceVariant else SocPrimary
+                    )
+                }
             }
         }
     }
@@ -209,6 +255,68 @@ fun LoginScreen() {
                 TextButton(
                     enabled = !isDemoLoading,
                     onClick = { showDemoOptions = false }
+                ) {
+                    Text("Cancelar", color = SocPrimary)
+                }
+            },
+            shape = PremiumShapes.cardMedium,
+            tonalElevation = 6.dp
+        )
+    }
+
+    fun closeEscalaIciDialog() {
+        if (isEscalaIciLoading) return
+        showEscalaIciDialog = false
+        escalaIciEmail = ""
+        escalaIciSenha = ""
+        escalaIciError = null
+    }
+
+    if (BuildConfig.DEBUG && showEscalaIciDialog) {
+        AlertDialog(
+            onDismissRequest = ::closeEscalaIciDialog,
+            containerColor = SocBackground,
+            titleContentColor = SocOnSurface,
+            textContentColor = SocOnSurfaceVariant,
+            title = { Text("Firebase ICI (Emulator/staging)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = escalaIciEmail,
+                        onValueChange = { escalaIciEmail = it },
+                        label = { Text("E-mail de teste") },
+                        singleLine = true,
+                        enabled = !isEscalaIciLoading
+                    )
+                    OutlinedTextField(
+                        value = escalaIciSenha,
+                        onValueChange = { escalaIciSenha = it },
+                        label = { Text("Senha") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        enabled = !isEscalaIciLoading
+                    )
+                    escalaIciError?.let { message ->
+                        Text(
+                            text = message,
+                            color = AlertCritical,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isEscalaIciLoading && escalaIciEmail.isNotBlank() && escalaIciSenha.isNotBlank(),
+                    onClick = ::onEscalaIciLogin
+                ) {
+                    Text("Entrar", color = SocPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isEscalaIciLoading,
+                    onClick = ::closeEscalaIciDialog
                 ) {
                     Text("Cancelar", color = SocPrimary)
                 }

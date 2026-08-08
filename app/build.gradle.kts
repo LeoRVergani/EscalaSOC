@@ -85,6 +85,7 @@ dependencies {
     implementation(libs.apache.poi.ooxml)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.auth)
     implementation(libs.msal) {
         exclude(group = "io.opentelemetry", module = "opentelemetry-bom")
         exclude(group = "com.microsoft.device.display", module = "display-mask")

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciAuthManager
 import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSessionCoordinator
 import br.com.leorvergani.escalasoc.data.session.UserSession
@@ -32,6 +33,16 @@ fun AuthGate() {
 
     LaunchedEffect(Unit) {
         UserSession.restore(UserSessionStorage(context.applicationContext))
+        // Reabertura do app depois de um login Firebase de teste/staging (botão
+        // "Firebase ICI (teste)" em LoginScreen): Firebase Auth já persiste sua
+        // própria sessão, mas UserSessionStorage (usado pelo MSAL) pode não ter
+        // e-mail salvo. Sem isso, o app voltaria para a tela de login mesmo com
+        // uma sessão Firebase Auth válida.
+        if (!UserSession.isLoggedIn) {
+            EscalaIciAuthManager().currentUser()?.email?.trim()?.lowercase()?.let { email ->
+                if (email.isNotBlank()) UserSession.update(email, null)
+            }
+        }
         // FASE 7k-3a: restoreCachedOrLocal() precisa rodar ANTES de loadPersistedScale().
         // Depois de um force-stop, LoggedScheduleSyncCoordinator.state começa vazio
         // (schedulePeriods = []) até algo o preencher. loadPersistedScale() aciona

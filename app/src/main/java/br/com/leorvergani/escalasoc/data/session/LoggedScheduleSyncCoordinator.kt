@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.demo.loadDemoPlantao
 import br.com.leorvergani.escalasoc.data.demo.loadDemoScale
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciAuthManager
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciScheduleGateway
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciScheduleResult
 import br.com.leorvergani.escalasoc.data.notifications.NotificationScheduler
 import br.com.leorvergani.escalasoc.data.parser.ScaleParseResult
 import br.com.leorvergani.escalasoc.data.schedule.ActiveScheduleGateway
@@ -130,6 +133,17 @@ object LoggedScheduleSyncCoordinator {
                 state = demoState(appContext).copy(
                     feedbackMessage = if (showMessage) "Modo Demo não usa o Firebase." else null
                 )
+                return state
+            }
+
+            // Caminho novo (contrato Escala-ICI: usuarios/equipes/tiposTurno/turnosMes),
+            // só ativo quando existe sessão Firebase Auth de teste/staging — hoje isso
+            // nunca acontece em produção (MSAL não cria sessão Firebase Auth), então o
+            // caminho legado abaixo continua byte-a-byte igual para todo usuário real.
+            // Ver CHECKPOINT-PRE-MIGRACAO-ESCALASOC-FIREBASE-ATUAL.md (AUTH_PRODUCAO_PENDENTE).
+            EscalaIciAuthManager().currentUser()?.let { firebaseUser ->
+                val result = EscalaIciScheduleGateway.loadCurrentSchedule(firebaseUser)
+                state = stateFromEscalaIci(result, previous, showMessage, attemptedAt, appContext, userEmail)
                 return state
             }
 
@@ -341,6 +355,95 @@ object LoggedScheduleSyncCoordinator {
             state
         } finally {
             syncMutex.unlock()
+        }
+    }
+
+    /**
+     * Converte o resultado tipado de [EscalaIciScheduleGateway] em [LoggedScheduleState],
+     * seguindo o mesmo padrão de mensagens/fallback do caminho legado (seção 11 do
+     * prompt mestre: nenhum erro pode derrubar a Activity nem vazar stack trace).
+     */
+    private suspend fun stateFromEscalaIci(
+        result: EscalaIciScheduleResult,
+        previous: LoggedScheduleState,
+        showMessage: Boolean,
+        attemptedAt: Instant,
+        context: Context,
+        userEmail: String
+    ): LoggedScheduleState = when (result) {
+        is EscalaIciScheduleResult.Sucesso -> {
+            val nextState = previous.copy(
+                isLoading = false,
+                source = ScheduleSource.FIREBASE,
+                teamId = result.equipeId,
+                scaleName = result.scale.selectedCollaborator ?: previous.scaleName,
+                scale = result.scale,
+                schedulePeriods = listOf(result.scale),
+                scheduleAssignments = emptyList(),
+                lastSyncAt = Instant.now(),
+                errorMessage = null,
+                feedbackMessage = if (showMessage) "Dados atualizados" else null,
+                memberNotFound = false,
+                lastFullSyncAt = Instant.now(),
+                lastAttemptedSyncAt = attemptedAt,
+                cachedAt = attemptedAt
+            )
+            applySelectedCollaborator(nextState)
+            LoggedScheduleCacheStorage(context).save(userEmail, nextState)
+            nextState
+        }
+        EscalaIciScheduleResult.UsuarioNaoEncontrado -> previous.copy(
+            isLoading = false,
+            lastAttemptedSyncAt = attemptedAt,
+            errorMessage = "Seu login não está cadastrado na escala.",
+            feedbackMessage = if (showMessage) "Seu login não está cadastrado na escala." else null
+        )
+        EscalaIciScheduleResult.UsuarioInativo -> previous.copy(
+            isLoading = false,
+            lastAttemptedSyncAt = attemptedAt,
+            errorMessage = "Seu cadastro está inativo.",
+            feedbackMessage = if (showMessage) "Seu cadastro está inativo." else null
+        )
+        EscalaIciScheduleResult.SemEscalaPublicada -> {
+            val fallback = fallbackFrom(previous, context)
+            val message = if (fallback.hasScale) {
+                "Nenhuma escala publicada foi encontrada para você. Mantendo dados salvos."
+            } else {
+                "Nenhuma escala publicada foi encontrada para você."
+            }
+            fallback.copy(
+                isLoading = false,
+                lastAttemptedSyncAt = attemptedAt,
+                errorMessage = message,
+                feedbackMessage = if (showMessage) message else null
+            )
+        }
+        EscalaIciScheduleResult.PermissaoNegada -> {
+            val fallback = fallbackFrom(previous, context)
+            fallback.copy(
+                isLoading = false,
+                lastAttemptedSyncAt = attemptedAt,
+                errorMessage = "Sem permissão para acessar a escala.",
+                feedbackMessage = if (showMessage) "Sem permissão para acessar a escala." else null
+            )
+        }
+        EscalaIciScheduleResult.SemConexao -> {
+            val fallback = fallbackFrom(previous, context)
+            fallback.copy(
+                isLoading = false,
+                lastAttemptedSyncAt = attemptedAt,
+                errorMessage = "Sem conexão. Exibindo dados salvos.",
+                feedbackMessage = if (showMessage) "Sem conexão. Exibindo dados salvos." else null
+            )
+        }
+        is EscalaIciScheduleResult.ErroInesperado -> {
+            val fallback = fallbackFrom(previous, context)
+            fallback.copy(
+                isLoading = false,
+                lastAttemptedSyncAt = attemptedAt,
+                errorMessage = "Não foi possível atualizar. Mantendo dados salvos.",
+                feedbackMessage = if (showMessage) "Não foi possível atualizar. Mantendo dados salvos." else null
+            )
         }
     }
 
