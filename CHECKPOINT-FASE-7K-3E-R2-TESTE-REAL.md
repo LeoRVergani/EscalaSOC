@@ -687,3 +687,70 @@ desses arquivos, já que o Claude só atualiza o conteúdo local.
 
 SHA-256 do APK `1.20.5`/versionCode 34:
 `154b2ed88bdf73c1472dff69d765d8f3a2dfcae8b57bcef426d841e2290a1fe1`.
+
+---
+
+## 22. FASE 7K-3F — Calendário pela competência operacional 26→25
+
+O calendário da aba Escala renderizava **mês civil puro**
+(`PeriodCalendarView(yearMonth)`): cabeçalho "Agosto de 2026", grade
+desenhando os 31 dias de agosto, mesmo a competência real sendo
+26/07→25/08. As setas ◀ ▶ só alternavam entre os dois meses civis da MESMA
+competência (nunca entre competências de fato — `resolveEscalaAtual`
+sempre resolve relativo a hoje, sem busca de competência anterior/
+seguinte), e cada mês mostrava dias fora do período com marcador cinza.
+
+**Correção**: nova lógica pura `buildPeriodCalendarGrid()`/
+`competenciaHeaderLabel()` (`domain/model/PeriodCalendarGrid.kt`, 11 testes
+em `PeriodCalendarGridTest.kt`) monta UMA grade única a partir do período
+real (`ScaleParseResult.periodStart`/`periodEnd`, nunca recalculado — só
+formatado), com:
+
+- cabeçalho "Julho — agosto de 2026" (ou "Dezembro de 2026 — janeiro de
+  2027" atravessando o ano; só "Agosto de 2026" quando o período cabe num
+  único mês); subtítulo "26/07/2026 a 25/08/2026" (já existia, inalterado);
+- primeira linha alinhada ao dia real da semana (26/07/2026 = domingo,
+  confirmado);
+- última linha completada com células de preenchimento (sem número, não
+  clicáveis, sem turno) em vez de mostrar dias do próximo ciclo.
+
+**Navegação entre competências removida** (ambiguidade explícita — parei e
+perguntei antes de decidir): como não existe hoje busca de `turnosMes` de
+outra competência, as setas ◀ ▶ foram removidas em vez de ficarem inertes
+ou de eu inventar uma busca nova fora do escopo de "ajuste visual".
+Reativar isso no futuro exige um novo método no
+`TurnosMesEscalaIciRepository`.
+
+Pequena melhoria de clareza: o detalhe do dia agora mostra "Sem horário de
+trabalho" quando não há horário, em vez de omitir a linha.
+
+**Build**: `test`/`assembleDebug`/`assembleRelease`/`validateSigningRelease`
+— SUCCESSFUL. `git diff --check` — sem erros. Sem APK preparado para
+distribuição nesta fase (só build de validação), por instrução explícita.
+
+**Arquivos**: novo `domain/model/PeriodCalendarGrid.kt` + teste; modificado
+`ui/calendar/CalendarScreen.kt` (header sem setas, grade por período,
+remoção de `visibleMonth`/`firstMonth`/`lastMonth`/`MonthNavButton`).
+
+Commit: `511b9c8` — "fix: calendario exibe a competencia operacional
+26->25 em uma unica grade".
+
+### 22.1 Versão publicada para teste (pedido explícito em seguida)
+
+Por instrução do usuário ("toda modificação e atualização tem que
+documentar e atualizar a versão... já que foi update pequeno"),
+`versionCode`/`versionName` foram incrementados como PATCH (correção sem
+quebra de fluxo, `docs/spec/09-RELEASE-E-VERSIONAMENTO.md`):
+`34/1.20.5 -> 35/1.20.6`. APK release regerado e confirmado
+(`aapt2 dump badging`: `35`/`1.20.6`; Firebase target reconfirmado
+`escala-ici-staging`), republicado em
+`/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk`;
+`version.json` local atualizado (`versionCode: 35`, `versionName: "1.20.6"`,
+`releaseNotes`/`changelog` descrevendo a correção do calendário).
+
+SHA-256 do APK `1.20.6`/versionCode 35:
+`968214c93d70f9c29377bc712691cf3107dc7290800e14a38da17c63938f1d63`.
+
+Lembrete de sempre: os arquivos em `dropbox_update_scripts/` são locais —
+o upload real para o Dropbox público continua sendo uma ação manual do
+usuário depois de cada atualização desses arquivos.
