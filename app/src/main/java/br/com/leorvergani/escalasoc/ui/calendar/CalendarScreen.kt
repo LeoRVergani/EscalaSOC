@@ -568,7 +568,7 @@ private fun ShiftTurnoTabDinamico(codigo: String, descricao: String, active: Boo
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(codigo, color = color, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
-        Text(descricao, color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(descricao.substringBefore(" - "), color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

@@ -278,55 +278,6 @@ fun LoginScreen() {
                         textAlign = TextAlign.Center
                     )
                 }
-
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "ou",
-                    color = SocOnSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    enabled = !isAuthenticatingMicrosoft,
-                    onClick = {
-                        authCoordinator.reset()
-                        showAdminAccess = true
-                    }
-                ) {
-                    Text("Acesso administrativo", color = SocPrimary)
-                }
-
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = ::onLoginClick,
-                    enabled = !isLoggingIn
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            "Login Microsoft legado (MSAL)",
-                            color = (if (isLoggingIn) SocOnSurfaceVariant else SocPrimary).copy(alpha = if (isLoggingIn) 1f else 0.72f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        if (isLoggingIn) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                color = SocOnSurfaceVariant,
-                                strokeWidth = 2.dp
-                            )
-                        }
-                    }
-                }
-                errorMessage?.let { message ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = message,
-                        color = AlertCritical,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                }
             } else {
                 // Produção hoje (AUTH_PRODUCAO_PENDENTE): sem tenant configurado, o
                 // MSAL legado é o único login funcional — permanece como botão
@@ -370,38 +321,6 @@ fun LoginScreen() {
                         textAlign = TextAlign.Center
                     )
                 }
-
-                Spacer(Modifier.height(16.dp))
-                TextButton(
-                    onClick = {
-                        authCoordinator.reset()
-                        showAdminAccess = true
-                    }
-                ) {
-                    Text("Acesso administrativo", color = SocPrimary)
-                }
-            }
-
-            Spacer(Modifier.height(32.dp))
-            Text(
-                text = "Quer conhecer o app?",
-                color = SocOnSurface,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "Explore as principais funcionalidades com dados de demonstração.",
-                color = SocOnSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(8.dp))
-            TextButton(
-                enabled = !isDemoLoading,
-                onClick = { showDemoOptions = true }
-            ) {
-                Text("Entrar na demonstração", color = if (isDemoLoading) SocOnSurfaceVariant else SocPrimary)
             }
 
             if (BuildConfig.DEBUG) {

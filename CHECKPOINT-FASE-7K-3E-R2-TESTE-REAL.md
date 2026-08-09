@@ -578,3 +578,80 @@ necessário, como decisão humana separada, fora do escopo desta microfase:
 
 `AUTH_PRODUCAO_PENDENTE` (já registrado nas fases anteriores) continua em
 aberto e é uma pendência relacionada, mas distinta.
+
+---
+
+## 20. Login validado + polimento de tela (2026-08-09, pós-correção do Firebase target)
+
+Login corporativo real testado com sucesso pelo usuário no celular físico
+após a correção da seção 19: "Entrar com Microsoft" → Microsoft Entra →
+Firebase Auth → `usuarios/{login}` → Escala renderizada com dados reais
+(`escala-ici-staging`), incluindo "Quem trabalha nesse dia" com nomes reais
+da equipe.
+
+### 20.1 Tela de login simplificada
+
+`LoginScreen.kt` — ocultados, por não serem usados nesta fase de testes:
+
+- separador "ou" + botão **"Acesso administrativo"** (nos dois ramos:
+  com e sem `firebaseMicrosoftDisponivel`);
+- botão **"Login Microsoft legado (MSAL)"** (só existia no ramo com tenant
+  configurado);
+- bloco **"Quer conhecer o app?"** (título, subtítulo e botão **"Entrar na
+  demonstração"**).
+
+Removidos apenas os pontos de entrada (Composables/`TextButton`s) da árvore
+de UI — `showAdminAccess`/`AdminAccessScreen`, `showDemoOptions`/o
+`AlertDialog` de Modo Demo, `onDemoLogin` e `DemoOptionButton` continuam no
+código, só inalcançáveis pela UI por enquanto. Não foi uma exclusão de
+funcionalidade: é reversível (bastando devolver os botões) quando esses
+fluxos voltarem a ser necessários — decisão explícita do usuário, não uma
+limpeza definitiva.
+
+### 20.2 "Quem trabalha nesse dia" — descrição longa cortando feio em turnos DF
+
+`CalendarScreen.kt`, `ShiftTurnoTabDinamico` — a segunda linha do chip
+(descrição do turno, ex.: catálogo real retornando `"DSR - Final de
+Semana"` para o código `DF`) usava `maxLines = 1` com `TextOverflow.Ellipsis`,
+cortando para `"DSR - Final de S.."`. Corrigido pegando só a parte antes do
+primeiro `" - "` (`descricao.substringBefore(" - ")`) — `"DSR - Final de
+Semana"` vira `"DSR"`. Regra genérica (não um mapeamento fixo `DF -> "DSR"`
+hardcoded): qualquer descrição do catálogo real seguindo o padrão `"Curto -
+Explicação"` se beneficia da mesma correção, não só o código `DF`.
+Descrições sem esse separador continuam exibidas por inteiro (truncadas só
+se realmente não couberem, pelo `TextOverflow.Ellipsis` que continua ativo).
+
+### 20.3 Publicação para teste prolongado (Dropbox)
+
+A pedido do usuário ("vou ficar um tempo testando essa versão"), o APK
+release (com as correções acima + Firebase target já corrigido na seção 19)
+foi copiado para o canal de update existente:
+
+```
+/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk
+SHA-256: 65343a674d3674dac2f45d893f55faf7627a09b227affd7594870287486dd8d6
+```
+
+`version.json` teve `releaseNotes`/`changelog` atualizados para descrever
+esta build. **`versionCode`/`versionName` NÃO foram alterados** (continuam
+33/1.20.4) — não foi pedido, e mudar exigiria decidir se isso conta como
+"publicação oficial" (`docs/spec/09-RELEASE-E-VERSIONAMENTO.md`), fora do
+escopo deste pedido pontual de teste.
+
+**Risco a observar (sinalizado, não resolvido aqui)**: este APK aponta para
+`escala-ici-staging` (seção 19), e o mecanismo de auto-update do app lê o
+mesmo `version.json`/`EscalaSOC-latest.apk` publicados para QUALQUER usuário
+que tenha o app instalado. Como `versionCode` não mudou (continua 33),
+qualquer usuário já em 33 não deve ser avisado de uma atualização
+disponível (o checker tipicamente só dispara em `versionCode` MAIOR que o
+instalado) — mas uma instalação NOVA feita a partir desse link, ou um
+usuário em `versionCode` menor que 33, passaria a rodar contra o Firebase de
+staging. Confirmar com o usuário se, além dele, mais alguém tem acesso a
+esse link/instala a partir dele antes de deixar rodando por muito tempo.
+
+### 20.4 Testes/build
+
+`./gradlew test assembleDebug assembleRelease validateSigningRelease` —
+SUCCESSFUL. `git diff --check` — sem erros. Firebase target do APK
+reconfirmado (`escala-ici-staging`, verificado no `resources.arsc`
+empacotado, não só no arquivo fonte).
