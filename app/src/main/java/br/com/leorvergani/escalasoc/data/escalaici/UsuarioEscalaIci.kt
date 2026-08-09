@@ -12,4 +12,9 @@ data class UsuarioEscalaIci(
     val ativo: Boolean,
     val perfil: String?,
     val escopo: String?
-)
+) {
+    companion object {
+        /** Único perfil com direito a acesso administrativo (seção 4/21 do contrato Escala-ICI). */
+        const val PerfilAdminSistema = "ADMIN_SISTEMA"
+    }
+}

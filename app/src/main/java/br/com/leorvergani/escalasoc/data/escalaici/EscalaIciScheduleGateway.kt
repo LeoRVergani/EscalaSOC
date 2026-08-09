@@ -33,16 +33,16 @@ object EscalaIciScheduleGateway {
         tiposTurnoRepository: TiposTurnoEscalaIciRepository = TiposTurnoEscalaIciRepository(),
         turnosMesRepository: TurnosMesEscalaIciRepository = TurnosMesEscalaIciRepository()
     ): EscalaIciScheduleResult {
-        val email = firebaseUser.email?.trim()?.lowercase()
-        if (email.isNullOrBlank()) return EscalaIciScheduleResult.UsuarioNaoEncontrado
-        val login = email.substringBefore("@")
-
-        val usuario = usuarioRepository.getUsuario(login).fold(
-            onSuccess = { it },
-            onFailure = { return it.toScheduleResult() }
-        ) ?: return EscalaIciScheduleResult.UsuarioNaoEncontrado
-
-        if (!usuario.ativo) return EscalaIciScheduleResult.UsuarioInativo
+        val resolucao = UsuarioAutenticadoResolver(getUsuario = usuarioRepository::getUsuario)
+            .resolve(firebaseUser.email)
+        val usuario = when (resolucao) {
+            is ResolucaoUsuarioResult.Sucesso -> resolucao.usuario
+            ResolucaoUsuarioResult.EmailAusente,
+            ResolucaoUsuarioResult.UsuarioNaoEncontrado -> return EscalaIciScheduleResult.UsuarioNaoEncontrado
+            ResolucaoUsuarioResult.UsuarioInativo -> return EscalaIciScheduleResult.UsuarioInativo
+            is ResolucaoUsuarioResult.ErroInesperado -> return resolucao.causa.toScheduleResult()
+        }
+        val login = usuario.login
 
         val catalogo = tiposTurnoRepository.listCatalogo(usuario.equipeId).fold(
             onSuccess = { it },

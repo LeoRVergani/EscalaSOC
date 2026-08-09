@@ -6,6 +6,26 @@
 > e 23 (`docs/spec/23-FIREBASE-AUTH-MSAL-VIABILIDADE.md`), agora cruzando
 > aquela análise com o estado real do dashboard (FASE 8g-0/8g-0.1/8g-0.2, no
 > repositório separado do coordinator-dashboard).
+>
+> **Nota de atualização (FASE 7K-3C, `CHECKPOINT-FASE-7K-3C-FIREBASE-MICROSOFT-AUTH.md`)**:
+> a recomendação de curto prazo desta spec (seção 5, "Opção A: manter
+> Android sem Firebase Auth") e o plano de fases da seção 6 (POC isolada de
+> Firebase Auth Microsoft em branch/módulo separado, "sem tocar em
+> `MicrosoftAuthManager` nem nas telas existentes", antes de qualquer
+> integração real) não são mais o estado vigente a partir da FASE 7K-3C —
+> por decisão humana explícita, o Android já ganhou Firebase Auth (fases
+> 7k-3a/b, contrato `usuarios/{login}` validado contra o Firebase Emulator)
+> e, na FASE 7K-3C, o provedor Microsoft do Firebase Auth foi integrado
+> direto em `LoginScreen`, sem a POC isolada que esta seção recomendava. A
+> análise de riscos (seção 7) continua válida como referência — em
+> particular, a preocupação com duplo login/duas sessões Microsoft e com
+> regressão no fluxo OneDrive/Graph segue real e deve ser reavaliada quando
+> o tenant Microsoft/Entra for configurado e o fluxo puder ser testado de
+> verdade (hoje ele fica inerte, `MICROSOFT_TENANT_PENDENTE`). `MSAL`,
+> `MicrosoftGraphClient`, `OneDriveScaleRepository` e `AdminOneDriveRepository`
+> continuam intocados na FASE 7K-3C — o risco central que esta spec
+> sinalizava (precisar reescrevê-los) não se concretizou porque não estava
+> no escopo.
 
 ## Nota sobre numeração
 

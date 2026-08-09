@@ -16,6 +16,16 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+// Config não-secreta do provedor Microsoft/Entra ID do Firebase Auth (seção 7 da FASE 7K-3C):
+// Tenant ID não é segredo, mas ainda não temos um valor real (MICROSOFT_TENANT_PENDENTE) — sem
+// este arquivo, o campo fica vazio e o app trata isso como "configuração ausente" em runtime.
+val entraPropertiesFile = rootProject.file("entra.properties")
+val entraProperties = Properties().apply {
+    if (entraPropertiesFile.exists()) {
+        entraPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "br.com.leorvergani.escalasoc"
     compileSdk {
@@ -32,6 +42,12 @@ android {
         versionName = "1.20.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField(
+            "String",
+            "MICROSOFT_ENTRA_TENANT_ID",
+            "\"${entraProperties.getProperty("tenantId", "")}\""
+        )
     }
 
     signingConfigs {

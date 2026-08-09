@@ -1,6 +1,22 @@
 # Viabilidade: MSAL → Firebase Auth
 
 > Este documento é **spec-only**, de estudo técnico. Nenhuma fase aqui descrita autoriza alterar código, Firestore rules, Firebase Console ou criar Cloud Functions. É a continuação da spec 22 (`docs/spec/22-FIREBASE-SEGURANCA-RULES-E-AUTH.md`), aprofundando a Opção B ali levantada.
+>
+> **Nota de atualização (FASE 7K-3C, `CHECKPOINT-FASE-7K-3C-FIREBASE-MICROSOFT-AUTH.md`)**:
+> a análise técnica das Opções A-D abaixo continua válida e não está
+> desatualizada. O que foi conscientemente divergido, com decisão humana
+> explícita registrada no checkpoint citado, foi a recomendação de
+> **processo** da seção 9 (fazer uma POC isolada em branch/módulo separado
+> antes de integrar a Opção A/Firebase Auth Microsoft ao app principal): a
+> FASE 7K-3C integrou o provedor Microsoft do Firebase Auth direto em
+> `LoginScreen`, sem essa POC isolada prévia. A justificativa registrada é
+> que o risco central que esta spec aponta (precisar reescrever
+> `MicrosoftGraphClient`/`OneDriveScaleRepository`/`AdminOneDriveRepository`)
+> não se aplica ao escopo real da FASE 7K-3C, que usa o novo login só para
+> identidade (`usuarios/{login}`), nunca para token de Graph/OneDrive — o
+> MSAL permanece o único responsável por Graph/OneDrive, intocado. O plano
+> de fases desta seção 9 (7i-2 a 7i-7) não é mais o plano vigente; a
+> sequência real seguida foi a das FASES 7k-3a/7k-3b/7k-3c.
 
 ## 1. Estado atual
 

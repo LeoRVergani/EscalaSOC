@@ -25,10 +25,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.BuildConfig
 import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.demo.loginAsDemoUser
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciAuthCoordinator
 import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciAuthManager
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciAuthState
 import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftAuthManager
 import br.com.leorvergani.escalasoc.data.remote.microsoft.MicrosoftGraphClient
 import br.com.leorvergani.escalasoc.data.session.UserSession
@@ -70,6 +74,48 @@ fun LoginScreen() {
     var escalaIciEmail by remember { mutableStateOf("") }
     var escalaIciSenha by remember { mutableStateOf("") }
     var escalaIciError by remember { mutableStateOf<String?>(null) }
+
+    // Fluxos novos da FASE 7K-3C (Firebase Auth Microsoft/Entra + acesso
+    // administrativo) — compartilham um único coordinator/resolvedor;
+    // autorização (perfil ADMIN_SISTEMA) é decidida lá, nunca aqui.
+    val authCoordinator = remember { EscalaIciAuthCoordinator() }
+    var showAdminAccess by remember { mutableStateOf(false) }
+    // rememberSaveable (não remember): sobrevive à Activity sendo recriada
+    // (rotação, processo em background) enquanto o Custom Chrome Tab do
+    // login Microsoft está aberto — evita que um segundo toque no botão,
+    // depois da recriação, abra um SEGUNDO popup Microsoft antes do
+    // primeiro terminar (seção 2 da revisão 7K-3C-R1).
+    var microsoftSignInInFlight by rememberSaveable { mutableStateOf(false) }
+    val authState = authCoordinator.state
+    val isAuthenticatingMicrosoft = microsoftSignInInFlight ||
+        authState is EscalaIciAuthState.AuthenticatingMicrosoft ||
+        authState is EscalaIciAuthState.ResolvingUser
+    val microsoftAuthMessage = when (authState) {
+        EscalaIciAuthState.ConfigurationMissing ->
+            "Login Microsoft (Firebase) ainda não configurado neste ambiente."
+        EscalaIciAuthState.AuthenticationCancelled -> null
+        is EscalaIciAuthState.AuthenticationFailed -> authState.mensagem
+        is EscalaIciAuthState.AuthorizationDenied -> authState.mensagem
+        else -> null
+    }
+
+    // Recomendação oficial do Firebase para o provedor OAuth genérico: checar
+    // pendingAuthResult ao entrar na tela, não só ao tocar o botão — cobre o
+    // caso de a Activity ter sido recriada enquanto o Custom Chrome Tab
+    // estava aberto e o redirect já ter voltado nesse meio-tempo.
+    LaunchedEffect(Unit) {
+        authCoordinator.resumePendingMicrosoftSignIn()
+        microsoftSignInInFlight = false
+    }
+
+    LaunchedEffect(authState) {
+        val usuario = (authState as? EscalaIciAuthState.Authenticated)?.usuario ?: return@LaunchedEffect
+        storage.userEmail = usuario.email
+        storage.userDisplayName = usuario.nome.takeIf { it.isNotBlank() }
+        UserSession.update(usuario.email, usuario.nome)
+        showAdminAccess = false
+        authCoordinator.reset()
+    }
 
     fun onLoginClick() {
         if (activity == null) {
@@ -146,6 +192,17 @@ fun LoginScreen() {
         }
     }
 
+    if (showAdminAccess) {
+        AdminAccessScreen(
+            coordinator = authCoordinator,
+            onBack = {
+                showAdminAccess = false
+                authCoordinator.reset()
+            }
+        )
+        return
+    }
+
     SocPremiumBackground {
         Column(
             modifier = Modifier
@@ -206,8 +263,77 @@ fun LoginScreen() {
                 )
             }
 
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = "ou",
+                color = SocOnSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    if (activity != null && !microsoftSignInInFlight) {
+                        microsoftSignInInFlight = true
+                        scope.launch {
+                            authCoordinator.signInWithMicrosoft(activity)
+                            microsoftSignInInFlight = false
+                        }
+                    }
+                },
+                enabled = !isAuthenticatingMicrosoft,
+                modifier = Modifier.fillMaxWidth(),
+                shape = PremiumShapes.button,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SocPrimary,
+                    disabledContainerColor = SocPrimary,
+                    disabledContentColor = SocOnSurface
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        "Entrar com Microsoft",
+                        color = SocOnSurface.copy(alpha = if (isAuthenticatingMicrosoft) 0f else 1f)
+                    )
+                    if (isAuthenticatingMicrosoft) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = SocOnSurface,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                }
+            }
+            microsoftAuthMessage?.let { message ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    color = AlertCritical,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            TextButton(
+                enabled = !isAuthenticatingMicrosoft,
+                onClick = {
+                    authCoordinator.reset()
+                    showAdminAccess = true
+                }
+            ) {
+                Text("Acesso administrativo", color = SocPrimary)
+            }
+
             if (BuildConfig.DEBUG) {
                 Spacer(Modifier.height(24.dp))
+                Text(
+                    text = "Opções de desenvolvimento",
+                    color = SocOnSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center
+                )
                 TextButton(
                     enabled = !isDemoLoading,
                     onClick = { showDemoOptions = true }

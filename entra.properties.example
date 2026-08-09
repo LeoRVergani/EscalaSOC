@@ -1,0 +1,5 @@
+# Copie para entra.properties (gitignored) e preencha só quando o App
+# Registration dedicado do Microsoft Entra ID (ver docs/FIREBASE-MICROSOFT-AUTH.md)
+# estiver criado. Tenant ID não é segredo, mas NUNCA usar "common" em produção.
+# Sem este arquivo, o app trata o provedor Microsoft como MICROSOFT_TENANT_PENDENTE.
+tenantId=<ENTRA_TENANT_ID>
