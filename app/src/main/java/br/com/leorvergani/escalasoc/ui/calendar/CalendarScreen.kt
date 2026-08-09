@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.HorizontalDivider
@@ -57,8 +55,11 @@ import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
 import br.com.leorvergani.escalasoc.data.trocas.TrocasCoordinator
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
+import br.com.leorvergani.escalasoc.domain.model.PeriodCalendarCell
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
+import br.com.leorvergani.escalasoc.domain.model.buildPeriodCalendarGrid
+import br.com.leorvergani.escalasoc.domain.model.competenciaHeaderLabel
 import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SocCard
@@ -80,7 +81,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -163,19 +163,14 @@ private fun RealCalendarContent(
 ) {
     var selectedDay by remember(result) { mutableStateOf(result.bestInitialSelectedDay()) }
     var selectedDate by remember(result) { mutableStateOf(selectedDay?.date ?: result.periodStart ?: LocalDate.now()) }
-    var visibleMonth by remember(result) { mutableStateOf(YearMonth.from(selectedDate)) }
     var showLegend by remember { mutableStateOf(false) }
     val daysByDate = remember(result) { result.days.associateBy { it.date } }
-    val firstMonth = result.periodStart?.let { YearMonth.from(it) } ?: visibleMonth
-    val lastMonth = result.periodEnd?.let { YearMonth.from(it) } ?: visibleMonth
+    val periodStart = result.periodStart ?: selectedDate
+    val periodEnd = result.periodEnd ?: selectedDate
 
     CalendarMonthHeader(
-        visibleMonth = visibleMonth,
+        title = competenciaHeaderLabel(periodStart, periodEnd),
         period = result.periodRangeLabel(),
-        canGoPrevious = visibleMonth.isAfter(firstMonth),
-        canGoNext = visibleMonth.isBefore(lastMonth),
-        onPrevious = { visibleMonth = visibleMonth.minusMonths(1) },
-        onNext = { visibleMonth = visibleMonth.plusMonths(1) },
         isRefreshing = isRefreshing,
         onRefresh = onRefresh
     )
@@ -187,7 +182,8 @@ private fun RealCalendarContent(
         )
     }
     PeriodCalendarView(
-        yearMonth = visibleMonth,
+        periodStart = periodStart,
+        periodEnd = periodEnd,
         daysByDate = daysByDate,
         selectedDate = selectedDate,
         onDateClick = { date ->
@@ -203,29 +199,29 @@ private fun RealCalendarContent(
     selectedDay?.let { TeamOnDutyCard(day = it, syncState = syncState, result = result) }
 }
 
+/**
+ * Cabeçalho da competência (FASE 7K-3F) — sem navegação de mês: só uma
+ * competência é carregada por vez (`resolveEscalaAtual` sempre resolve
+ * relativo a hoje, seção 7 da revisão), então não há para onde as antigas
+ * setas ◀ ▶ (que só alternavam entre os 2 meses civis da MESMA competência,
+ * nunca entre competências de fato) navegarem de verdade.
+ */
 @Composable
 private fun CalendarMonthHeader(
-    visibleMonth: YearMonth,
+    title: String,
     period: String,
-    canGoPrevious: Boolean,
-    canGoNext: Boolean,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        MonthNavButton(enabled = canGoPrevious, onClick = onPrevious, previous = true)
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = visibleMonth.format(DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale.forLanguageTag("pt-BR")))
-                    .replaceFirstChar { it.uppercase(Locale.forLanguageTag("pt-BR")) },
+                text = title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = SocOnBackground,
                 fontWeight = FontWeight.Black,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = period,
@@ -233,11 +229,9 @@ private fun CalendarMonthHeader(
                 color = SocOnSurfaceVariant,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                overflow = TextOverflow.Ellipsis
             )
         }
-        MonthNavButton(enabled = canGoNext, onClick = onNext, previous = false)
         if (onRefresh != null) {
             IconButton(onClick = onRefresh, enabled = !isRefreshing, modifier = Modifier.size(42.dp)) {
                 Icon(
@@ -252,29 +246,9 @@ private fun CalendarMonthHeader(
 }
 
 @Composable
-private fun MonthNavButton(enabled: Boolean, onClick: () -> Unit, previous: Boolean) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = CircleShape,
-        color = SocSurface.copy(alpha = if (enabled) 0.70f else 0.24f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SocOutline.copy(alpha = if (enabled) 0.42f else 0.18f)),
-        modifier = Modifier.size(42.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (previous) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
-                contentDescription = if (previous) "Mês anterior" else "Próximo mês",
-                tint = SocOnSurface.copy(alpha = if (enabled) 0.88f else 0.34f),
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun DemoCalendarContent() {
-    val yearMonth = remember { YearMonth.of(2026, 7) }
+    val periodStart = remember { LocalDate.of(2026, 7, 1) }
+    val periodEnd = remember { LocalDate.of(2026, 7, 31) }
     val days = remember { fakeJulyDays() }
     val daysByDate = remember(days) { days.associateBy { it.date } }
     var selectedDate by remember { mutableStateOf(LocalDate.of(2026, 7, 14)) }
@@ -295,15 +269,12 @@ private fun DemoCalendarContent() {
     }
 
     CalendarMonthHeader(
-        visibleMonth = yearMonth,
-        period = "Prévia sem escala importada",
-        canGoPrevious = false,
-        canGoNext = false,
-        onPrevious = {},
-        onNext = {}
+        title = competenciaHeaderLabel(periodStart, periodEnd),
+        period = "Prévia sem escala importada"
     )
     PeriodCalendarView(
-        yearMonth = yearMonth,
+        periodStart = periodStart,
+        periodEnd = periodEnd,
         daysByDate = daysByDate,
         selectedDate = selectedDate,
         onDateClick = { selectedDate = it }
@@ -315,17 +286,16 @@ private fun DemoCalendarContent() {
     daysByDate[selectedDate]?.let { RealDayDetailCard(it) }
 }
 
+/** Grade do calendário pelo PERÍODO da competência (FASE 7K-3F) — nunca por mês civil; ver [buildPeriodCalendarGrid]. */
 @Composable
 private fun PeriodCalendarView(
-    yearMonth: YearMonth,
+    periodStart: LocalDate,
+    periodEnd: LocalDate,
     daysByDate: Map<LocalDate, ShiftDay>,
     selectedDate: LocalDate?,
     onDateClick: (LocalDate) -> Unit
 ) {
-    val firstDay = yearMonth.atDay(1)
-    val startOffset = firstDay.dayOfWeek.value.rem(7)
-    val daysInMonth = yearMonth.lengthOfMonth()
-    val rows = (startOffset + daysInMonth + 6) / 7
+    val cells = remember(periodStart, periodEnd) { buildPeriodCalendarGrid(periodStart, periodEnd) }
 
     Column {
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp, top = 8.dp)) {
@@ -339,17 +309,15 @@ private fun PeriodCalendarView(
                 )
             }
         }
-        repeat(rows) { row ->
+        cells.chunked(7).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth()) {
-                repeat(7) { column ->
-                    val dayNumber = row * 7 + column - startOffset + 1
-                    val date = if (dayNumber in 1..daysInMonth) yearMonth.atDay(dayNumber) else null
+                row.forEach { cell ->
                     PeriodDayCell(
-                        date = date,
-                        day = date?.let { daysByDate[it] },
-                        selected = selectedDate == date,
+                        date = cell.date,
+                        day = cell.date?.let { daysByDate[it] },
+                        selected = cell.date != null && selectedDate == cell.date,
                         modifier = Modifier.weight(1f),
-                        onClick = { if (date != null) onDateClick(date) }
+                        onClick = { cell.date?.let(onDateClick) }
                     )
                 }
             }
@@ -442,9 +410,11 @@ private fun RealDayDetailCard(day: ShiftDay, onSolicitarTroca: (String) -> Unit 
         HorizontalDivider(color = SocOutline.copy(alpha = 0.22f))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(day.codeAndLabel, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
-            if (day.hasTimeRange) {
-                Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
-            }
+            Text(
+                text = if (day.hasTimeRange) day.timeLabel else "Sem horário de trabalho",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SocOnSurfaceVariant
+            )
         }
         Text(
             text = comLinha(day.teamMembers),
