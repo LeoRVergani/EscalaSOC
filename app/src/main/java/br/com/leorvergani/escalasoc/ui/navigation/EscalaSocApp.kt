@@ -8,15 +8,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -31,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import br.com.leorvergani.escalasoc.data.trocas.TrocasNotificacoesBadge
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -44,7 +47,7 @@ import br.com.leorvergani.escalasoc.ui.plantao.PlantaoScreen
 import br.com.leorvergani.escalasoc.ui.settings.FirebaseImportScreen
 import br.com.leorvergani.escalasoc.ui.settings.ImportScaleScreen
 import br.com.leorvergani.escalasoc.ui.settings.SettingsScreen
-import br.com.leorvergani.escalasoc.ui.swap.ShiftSwapScreen
+import br.com.leorvergani.escalasoc.ui.trocas.TrocasScreen
 import br.com.leorvergani.escalasoc.ui.theme.EscalaSocTheme
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocBackground
@@ -63,12 +66,12 @@ private data class NavTab(
 fun EscalaSocApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var plantaoOpen by remember { mutableStateOf(false) }
-    var swapOpen by remember { mutableStateOf(false) }
+    var importOpen by remember { mutableStateOf(false) }
     var firebaseImportOpen by remember { mutableStateOf(false) }
     val tabs = listOf(
         NavTab("Hoje", Icons.Outlined.Home, Icons.Filled.Home),
         NavTab("Escala", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
-        NavTab("Importar", Icons.Outlined.CloudUpload, Icons.Filled.CloudUpload),
+        NavTab("Trocas", Icons.Outlined.SwapHoriz, Icons.Filled.SwapHoriz),
         NavTab("Alertas", Icons.Outlined.Warning, Icons.Filled.Warning),
         NavTab("Perfil", Icons.Outlined.Person, Icons.Filled.Person)
     )
@@ -92,7 +95,7 @@ fun EscalaSocApp() {
                             onClick = {
                                 selectedTab = index
                                 plantaoOpen = false
-                                swapOpen = false
+                                importOpen = false
                                 firebaseImportOpen = false
                             },
                             icon = {
@@ -103,11 +106,20 @@ fun EscalaSocApp() {
                                         .background(if (selected) SocPrimary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.icon,
-                                        contentDescription = item.label,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                    val icone = @Composable {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.icon,
+                                            contentDescription = item.label,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    if (item.label == "Trocas" && TrocasNotificacoesBadge.naoLidas > 0) {
+                                        BadgedBox(badge = { Badge { Text(TrocasNotificacoesBadge.naoLidas.toString()) } }) {
+                                            icone()
+                                        }
+                                    } else {
+                                        icone()
+                                    }
                                 }
                             },
                             label = {
@@ -134,40 +146,43 @@ fun EscalaSocApp() {
         ) {
             if (plantaoOpen) {
                 PlantaoScreen(onBack = { plantaoOpen = false })
-            } else if (swapOpen) {
-                ShiftSwapScreen(onBack = { swapOpen = false })
+            } else if (importOpen) {
+                ImportScaleScreen(onOpenPlantao = {
+                    importOpen = false
+                    plantaoOpen = true
+                }, onBack = { importOpen = false })
             } else if (firebaseImportOpen) {
                 FirebaseImportScreen(onBack = { firebaseImportOpen = false })
             } else {
                 when (selectedTab) {
-                    0 -> TodayScreen(onImportClick = { selectedTab = 2 }, onOpenPlantao = {
-                        swapOpen = false
+                    0 -> TodayScreen(onImportClick = { importOpen = true }, onOpenPlantao = {
+                        importOpen = false
                         plantaoOpen = true
                     })
                     1 -> CalendarScreen(onOpenPlantao = {
-                        swapOpen = false
+                        importOpen = false
                         plantaoOpen = true
                     })
-                    2 -> ImportScaleScreen(onOpenPlantao = {
-                        swapOpen = false
+                    2 -> TrocasScreen(onOpenPlantao = {
+                        importOpen = false
                         plantaoOpen = true
                     })
                     3 -> AlertsScreen(onOpenPlantao = {
-                        swapOpen = false
+                        importOpen = false
                         plantaoOpen = true
                     })
                     4 -> SettingsScreen(
                         onOpenPlantao = {
-                            swapOpen = false
+                            importOpen = false
                             plantaoOpen = true
                         },
-                        onOpenSwap = {
+                        onOpenImport = {
                             plantaoOpen = false
-                            swapOpen = true
+                            importOpen = true
                         },
                         onOpenFirebaseImport = {
                             plantaoOpen = false
-                            swapOpen = false
+                            importOpen = false
                             firebaseImportOpen = true
                         }
                     )

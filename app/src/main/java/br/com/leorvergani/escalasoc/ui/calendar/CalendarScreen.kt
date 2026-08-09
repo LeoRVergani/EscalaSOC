@@ -177,7 +177,7 @@ private fun RealCalendarContent(
         InlineLegendCard()
     }
     selectedDay?.let { RealDayDetailCard(it) }
-    selectedDay?.let { TeamOnDutyCard(day = it, syncState = syncState) }
+    selectedDay?.let { TeamOnDutyCard(day = it, syncState = syncState, result = result) }
 }
 
 @Composable
@@ -419,8 +419,10 @@ private fun RealDayDetailCard(day: ShiftDay) {
         }
         HorizontalDivider(color = SocOutline.copy(alpha = 0.22f))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(day.label, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
-            Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
+            Text(day.codeAndLabel, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
+            if (day.hasTimeRange) {
+                Text(day.timeLabel, style = MaterialTheme.typography.bodyMedium, color = SocOnSurfaceVariant)
+            }
         }
         Text(
             text = if (day.teamMembers.isNotEmpty()) "Com: ${day.teamMembers.joinToString(", ")}" else "Equipe não localizada na escala",
@@ -465,7 +467,102 @@ private fun RealDayDetailCard(day: ShiftDay) {
 private val AllShiftTurnos = listOf(ShiftType.MADRUGADA, ShiftType.MANHA, ShiftType.TARDE, ShiftType.NOITE)
 
 @Composable
-private fun TeamOnDutyCard(day: ShiftDay, syncState: LoggedScheduleState) {
+private fun TeamOnDutyCard(day: ShiftDay, syncState: LoggedScheduleState, result: ScaleParseResult) {
+    val gruposFirebase = result.teamRosterByDate[day.date]
+    if (gruposFirebase != null) {
+        TeamOnDutyCardFirebase(day = day, grupos = gruposFirebase)
+        return
+    }
+    TeamOnDutyCardLegado(day = day, syncState = syncState)
+}
+
+/**
+ * "Quem trabalha nesse dia" a partir do Firebase atual (`usuarios` +
+ * `turnosMes` PUBLICADA da equipe) — agrupamento dinâmico por catálogo real
+ * (`tiposTurno`), não por uma lista fixa de 4 [ShiftType] (FASE 7K-3E, seção 13).
+ */
+@Composable
+private fun TeamOnDutyCardFirebase(day: ShiftDay, grupos: List<br.com.leorvergani.escalasoc.data.escalaici.GrupoTurnoDia>) {
+    val selfName = (LoggedScheduleSyncCoordinator.state.scaleName ?: ScaleSession.selectedCollaborator)
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+
+    SocCard(borderColor = SocOutline.copy(alpha = 0.32f), containerColor = SocSurfaceElevated.copy(alpha = 0.85f)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(PremiumShapes.cardSmall)
+                    .background(SocPrimary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Groups, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Quem trabalha nesse dia", color = SocOnSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(day.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+
+        if (grupos.isEmpty()) {
+            Text("Ninguém escalado nesse dia.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            return@SocCard
+        }
+
+        grupos.chunked(4).forEach { linha ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                linha.forEach { grupo ->
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        ShiftTurnoTabDinamico(codigo = grupo.codigo, descricao = grupo.descricao, active = grupo.codigo == day.type.code)
+                        TurnoNamesColumnDinamico(nomes = grupo.nomes, selfName = selfName)
+                    }
+                }
+                repeat(4 - linha.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShiftTurnoTabDinamico(codigo: String, descricao: String, active: Boolean, modifier: Modifier = Modifier) {
+    val color = if (active) SocPrimary else SocOnSurfaceVariant
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(PremiumShapes.chip)
+            .background(color.copy(alpha = if (active) 0.24f else 0.12f))
+            .border(1.dp, color.copy(alpha = if (active) 0.65f else 0.30f), PremiumShapes.chip)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(codigo, color = color, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
+        Text(descricao, color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun TurnoNamesColumnDinamico(nomes: List<String>, selfName: String?, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (nomes.isEmpty()) {
+            Text("—", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        } else {
+            nomes.forEach { nome ->
+                Text(
+                    text = if (nome.equals(selfName, ignoreCase = true)) "$nome (Você)" else nome,
+                    color = SocOnSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** Caminho legado (escala local/XLS) — inalterado: agrupamento fixo por [ShiftType] a partir de `scheduleAssignments`/planilha. */
+@Composable
+private fun TeamOnDutyCardLegado(day: ShiftDay, syncState: LoggedScheduleState) {
     val persistedPath = ScaleSession.persistedFilePath
     val extension = ScaleSession.fileExtension
     var shiftsByType by remember(day.date) { mutableStateOf<Map<ShiftType, List<String>>>(emptyMap()) }

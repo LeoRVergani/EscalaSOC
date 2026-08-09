@@ -207,8 +207,10 @@ private fun NextTurnHeroCard(
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text("PRÓXIMO TURNO", style = MaterialTheme.typography.labelSmall, color = Color(0xFF93C5FD), fontWeight = FontWeight.Black)
-                            Text(day.label, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(day.timeLabel, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Black)
+                            Text(day.codeAndLabel, style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (day.hasTimeRange) {
+                                Text(day.timeLabel, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Black)
+                            }
                             Text(day.date.format(DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.76f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(6.dp))
                             Text(

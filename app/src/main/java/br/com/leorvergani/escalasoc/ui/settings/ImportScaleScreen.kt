@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.outlined.CloudQueue
@@ -84,7 +85,7 @@ private val scaleMimeTypes = arrayOf(
 )
 
 @Composable
-fun ImportScaleScreen(onOpenPlantao: () -> Unit = {}) {
+fun ImportScaleScreen(onOpenPlantao: () -> Unit = {}, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(context) { FileImportRepository(context.applicationContext) }
@@ -197,6 +198,20 @@ fun ImportScaleScreen(onOpenPlantao: () -> Unit = {}) {
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
         PremiumHeader(onOpenPlantao = onOpenPlantao)
+
+        if (onBack != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Voltar",
+                        tint = SocOnSurface
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Text("Voltar ao Perfil", style = MaterialTheme.typography.labelLarge, color = SocOnSurfaceVariant)
+            }
+        }
 
         Text(
                 text = "Importar escala",

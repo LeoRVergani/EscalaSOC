@@ -19,4 +19,12 @@ data class ShiftDay(
 ) {
     val timeLabel: String
         get() = if (startTime != null && endTime != null) "$startTime → $endTime" else label
+
+    /** Verdadeiro quando há horário real (turno de trabalho) — usado para não repetir [label] como se fosse horário (ex.: "DF"/"DF"). */
+    val hasTimeRange: Boolean
+        get() = startTime != null && endTime != null
+
+    /** "M · Manhã" — código bruto só quando o catálogo não resolveu uma descrição melhor (seção 8/9/10 da FASE 7K-3E). */
+    val codeAndLabel: String
+        get() = if (label.isBlank() || label.equals(type.code, ignoreCase = true)) type.code else "${type.code} · $label"
 }

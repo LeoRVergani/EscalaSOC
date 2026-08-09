@@ -58,8 +58,32 @@ object EscalaIciScheduleGateway {
             onFailure = { return it.toScheduleResult() }
         ) ?: return EscalaIciScheduleResult.SemEscalaPublicada
 
-        val scale = EscalaIciScheduleMapper.map(turnoMes, usuario, catalogo)
+        val colegasPorDia = carregarColegasPorDia(usuario, turnoMes, usuarioRepository, turnosMesRepository)
+        val scale = EscalaIciScheduleMapper.map(turnoMes, usuario, catalogo, colegasPorDia)
         return EscalaIciScheduleResult.Sucesso(usuario.equipeId, scale)
+    }
+
+    /**
+     * "Equipe"/"Quem trabalha nesse dia" (FASE 7K-3E, seções 11-14) é
+     * enriquecimento, não o dado principal de Hoje/Escala — uma falha aqui
+     * (rede, permissão) não pode derrubar a tela: cai para mapa vazio
+     * (equivalente ao comportamento anterior, "Equipe não localizada").
+     */
+    private suspend fun carregarColegasPorDia(
+        usuario: UsuarioEscalaIci,
+        turnoMes: TurnoMesEscalaIci,
+        usuarioRepository: UsuarioEscalaIciRepository,
+        turnosMesRepository: TurnosMesEscalaIciRepository
+    ): Map<String, List<ColegaTurnoDia>> {
+        val equipeUsuarios = usuarioRepository.listarUsuarios(usuario.equipeId).getOrElse {
+            Log.w(LogTag, "Falha ao carregar usuários da equipe para 'Quem trabalha nesse dia'", it)
+            emptyList()
+        }
+        val equipeEscalas = turnosMesRepository.listarEscalasEquipe(usuario.equipeId, turnoMes.competencia).getOrElse {
+            Log.w(LogTag, "Falha ao carregar escalas da equipe para 'Quem trabalha nesse dia'", it)
+            emptyList()
+        }
+        return EquipeDoDia.resolverPorDia(equipeUsuarios, equipeEscalas)
     }
 
     private fun Throwable.toScheduleResult(): EscalaIciScheduleResult {

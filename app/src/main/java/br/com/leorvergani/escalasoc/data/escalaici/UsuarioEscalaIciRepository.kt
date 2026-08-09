@@ -18,6 +18,18 @@ class UsuarioEscalaIciRepository(
         }
     }
 
+    /** Todos os usuários cadastrados na equipe — base de "Equipe"/"Quem trabalha nesse dia" e do passo 2 do assistente de Trocas. */
+    suspend fun listarUsuarios(equipeId: String): Result<List<UsuarioEscalaIci>> = runCatching {
+        withContext(Dispatchers.IO) {
+            firestore.collection(CollectionName)
+                .whereEqualTo("equipeId", equipeId)
+                .get()
+                .awaitTask()
+                .documents
+                .mapNotNull { it.toUsuarioOrNull() }
+        }
+    }
+
     private fun DocumentSnapshot.toUsuarioOrNull(): UsuarioEscalaIci? {
         if (!exists()) return null
         val login = getString("login") ?: id

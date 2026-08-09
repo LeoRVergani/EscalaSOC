@@ -108,7 +108,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun SettingsScreen(
     onOpenPlantao: () -> Unit = {},
-    onOpenSwap: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     onOpenFirebaseImport: () -> Unit = {}
 ) {
     val globalScheduleState = LoggedScheduleSyncCoordinator.state
@@ -182,13 +182,10 @@ fun SettingsScreen(
         }
 
 
-        AdminScaleCard(onOpenFirebaseImport = onOpenFirebaseImport)
+        SectionHeader("Conta corporativa")
         UserMicrosoftAccountCard()
-        if (BuildConfig.DEBUG) {
-            DemoModeCard()
-        }
-        ShiftSwapEntryCard(onOpenSwap = onOpenSwap)
 
+        SectionHeader("Notificações")
         NotificationSettingsCard(
             settings = notificationSettings,
             selectedCollaborator = selectedCollaborator,
@@ -209,9 +206,20 @@ fun SettingsScreen(
             referenceShift = referenceShift,
             isToday = todayShift != null
         )
+
+        SectionHeader("Administração")
+        AdminScaleCard(onOpenFirebaseImport = onOpenFirebaseImport)
+        if (BuildConfig.DEBUG) {
+            DemoModeCard()
+        }
+
+        SectionHeader("Ferramentas locais")
+        ImportScaleEntryCard(onOpenImport = onOpenImport)
         localResult?.let { currentResult ->
             LocalStorageCard(result = currentResult, onClear = { coordinator.clearLocalScale() })
         }
+
+        SectionHeader("Aplicativo")
         AppUpdateCard(
             message = updateMessage,
             onUpdate = {
@@ -325,17 +333,22 @@ private fun DemoModeCard() {
     }
 }
 
+/**
+ * "Importar" saiu da navegação principal (virou a aba "Trocas", FASE 7K-3E) —
+ * a funcionalidade continua intacta (parser XLS, armazenamento local,
+ * Dropbox/OneDrive), só o ponto de entrada muda para cá.
+ */
 @Composable
-private fun ShiftSwapEntryCard(onOpenSwap: () -> Unit) {
+private fun ImportScaleEntryCard(onOpenImport: () -> Unit) {
     SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
-        Text("Trocas de escala", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
+        Text("Importar escala", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
         Text(
-            "Veja e responda pedidos de troca de turno.",
+            "Importe uma planilha de escala manualmente a partir de um arquivo local.",
             color = SocOnSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
-        TextButton(onClick = onOpenSwap) {
-            Text("Ver minhas solicitações", color = SocPrimary)
+        TextButton(onClick = onOpenImport) {
+            Text("Abrir importação", color = SocPrimary)
         }
     }
 }

@@ -3,6 +3,7 @@ package br.com.leorvergani.escalasoc.data.escalaici
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -107,5 +108,29 @@ class EscalaIciScheduleMapperTest {
         val turnoMes = turno(emptyMap())
         val scale = EscalaIciScheduleMapper.map(turnoMes, usuario.copy(nome = ""), catalogo)
         assertEquals("lvergani", scale.selectedCollaborator)
+    }
+
+    /**
+     * Revisão 7K-3E-R1, seção 9: prova que uma mudança recebida de
+     * `turnosMes` (o que um listener em tempo real entregaria após uma troca
+     * aprovada) produz um novo [br.com.leorvergani.escalasoc.data.parser.ScaleParseResult]
+     * refletindo o novo turno — sem precisar do Emulator/listener real, só a
+     * mesma função de mapeamento que `EscalaIciScheduleGateway` chama a cada
+     * atualização.
+     */
+    @Test
+    fun `mapear o mesmo turnoMes antes e depois de uma troca produz ScaleParseResult diferente`() {
+        val antes = turno(mapOf("2026-08-10" to DiaEscalaIci("M", null, null, null, null)))
+        val depois = turno(mapOf("2026-08-10" to DiaEscalaIci("DF", null, null, null, null)))
+
+        val scaleAntes = EscalaIciScheduleMapper.map(antes, usuario, catalogo)
+        val scaleDepois = EscalaIciScheduleMapper.map(depois, usuario, catalogo)
+
+        val diaAntes = scaleAntes.days.single { it.date == LocalDate.of(2026, 8, 10) }
+        val diaDepois = scaleDepois.days.single { it.date == LocalDate.of(2026, 8, 10) }
+
+        assertEquals(ShiftType.MANHA, diaAntes.type)
+        assertEquals(ShiftType.FOLGA, diaDepois.type)
+        assertNotEquals(scaleAntes, scaleDepois)
     }
 }

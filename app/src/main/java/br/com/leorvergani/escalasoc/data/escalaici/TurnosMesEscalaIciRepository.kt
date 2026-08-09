@@ -51,6 +51,33 @@ class TurnosMesEscalaIciRepository(
         return turnoMes.takeIf { it.status == StatusPublicada }
     }
 
+    /**
+     * Todas as `turnosMes` PUBLICADA da equipe numa competência — porte de
+     * `carregarEscalasEquipe(equipeId, competencia, somentePublicadas=true)`
+     * (`lib/firebase/readRepository.ts`, Escala-ICI/main). Base de "Equipe"/
+     * "Quem trabalha nesse dia" (FASE 7K-3E) e da validação de elegibilidade
+     * do assistente de Trocas.
+     */
+    suspend fun listarEscalasEquipe(equipeId: String, competencia: String): Result<List<TurnoMesEscalaIci>> = runCatching {
+        withContext(Dispatchers.IO) {
+            firestore.collection(CollectionName)
+                .whereEqualTo("equipeId", equipeId)
+                .whereEqualTo("competencia", competencia)
+                .whereEqualTo("status", StatusPublicada)
+                .get()
+                .awaitTask()
+                .documents
+                .mapNotNull { it.toTurnoMesOrNull() }
+        }
+    }
+
+    /** Busca direta por ID de documento (`equipeId_login_competencia`) — usada para reler os dois lados de uma troca antes de calcular alertas hipotéticos. */
+    suspend fun buscarPorId(docId: String): Result<TurnoMesEscalaIci?> = runCatching {
+        withContext(Dispatchers.IO) {
+            firestore.collection(CollectionName).document(docId).get().awaitTask().toTurnoMesOrNull()
+        }
+    }
+
     private suspend fun publicadasDoUsuario(login: String, equipeId: String): List<TurnoMesEscalaIci> {
         return firestore.collection(CollectionName)
             .whereEqualTo("login", login)
