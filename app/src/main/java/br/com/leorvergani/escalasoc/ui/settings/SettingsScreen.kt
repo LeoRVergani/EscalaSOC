@@ -730,7 +730,7 @@ private fun NotificationSettingsCard(
             fontWeight = FontWeight.SemiBold
         )
 
-        Text("Analista:${selectedCollaborator.orEmpty().ifBlank { "nenhum selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Analista: ${selectedCollaborator.orEmpty().ifBlank { "nenhum selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         TextButton(onClick = onReschedule) {
             Text("Reprogramar notificações", color = SocPrimary)
         }
@@ -812,7 +812,7 @@ private fun PauseSettingsCard(
             }
         }
 
-        Text("Analista:${selectedCollaborator.orEmpty().ifBlank { "perfil selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Analista: ${selectedCollaborator.orEmpty().ifBlank { "perfil selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

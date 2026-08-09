@@ -1,6 +1,10 @@
 package br.com.leorvergani.escalasoc.data.trocas
 
+import br.com.leorvergani.escalasoc.data.escalaici.ColegaTurnoDia
 import br.com.leorvergani.escalasoc.data.escalaici.DiaEscalaIci
+import br.com.leorvergani.escalasoc.data.escalaici.ResolucaoJornada
+import br.com.leorvergani.escalasoc.data.escalaici.TipoTurnoEscalaIci
+import br.com.leorvergani.escalasoc.data.escalaici.TurnoMesEscalaIci
 
 /**
  * Porte fiel de `lib/trocasEscala.ts` (Escala-ICI/main) — módulo puro (sem
@@ -223,4 +227,103 @@ fun trocaDesatualizada(
 ): Boolean {
     return diaSolicitanteAtual?.codigo != snapshotValidacao.turnoSolicitanteOriginal ||
         diaDestinatarioAtual?.codigo != snapshotValidacao.turnoDestinatarioOriginal
+}
+
+/** Categorias do catálogo que contam como jornada de trabalho — mesmo conjunto de `categoriaTrabalha()` (`packages/contrato/src/jornada.ts`, Escala-ICI/main). */
+val CategoriasTrabalho: Set<String> = ResolucaoJornada.CategoriasTrabalho
+
+data class ResultadoDiasElegiveis(
+    val elegiveis: List<String>,
+    val excluidos: Map<MotivoInelegibilidadeTroca, Int>
+)
+
+/**
+ * Passo 1 do assistente de Trocas: dias com jornada de trabalho publicada,
+ * prospectivos (nunca no passado, nunca com o turno de hoje já iniciado) e
+ * sem solicitação ativa. Função pura — testável sem Firestore/estado de UI
+ * (revisão 7K-3E-R2.1, seção 13/33/34).
+ */
+fun resolverDiasElegiveis(
+    referencia: ReferenciaTemporal,
+    turnosMes: TurnoMesEscalaIci,
+    catalogo: Map<String, TipoTurnoEscalaIci>,
+    datasComSolicitacaoAtiva: Set<String> = emptySet()
+): ResultadoDiasElegiveis {
+    val excluidos = mutableMapOf<MotivoInelegibilidadeTroca, Int>()
+    val elegiveis = mutableListOf<String>()
+
+    for (dataIso in turnosMes.dias.keys) {
+        val motivos = mutableSetOf<MotivoInelegibilidadeTroca>()
+        if (dataIso < referencia.dataIso) motivos += MotivoInelegibilidadeTroca.DATA_PASSADA
+
+        val jornada = ResolucaoJornada.resolverJornadaDia(turnosMes.dias, catalogo, dataIso)
+        val trabalha = jornada.trabalha && jornada.categoria in CategoriasTrabalho
+        if (!trabalha) motivos += MotivoInelegibilidadeTroca.SOLICITANTE_NAO_TRABALHA
+
+        if (dataIso == referencia.dataIso && trabalha) {
+            val inicio = jornada.inicio
+            if (inicio != null && ResolucaoJornada.minutosHora(inicio) <= ResolucaoJornada.minutosHora(referencia.hora)) {
+                motivos += MotivoInelegibilidadeTroca.TURNO_JA_INICIADO
+            }
+        }
+
+        if (dataIso in datasComSolicitacaoAtiva) motivos += MotivoInelegibilidadeTroca.SOLICITACAO_ATIVA
+
+        if (motivos.isEmpty()) {
+            elegiveis += dataIso
+        } else {
+            motivos.forEach { excluidos.merge(it, 1, Int::plus) }
+        }
+    }
+    return ResultadoDiasElegiveis(elegiveis.sorted(), excluidos)
+}
+
+data class ResultadoColegasElegiveis(
+    val finais: List<ColegaTurnoDia>,
+    val mesmoUsuario: Int,
+    val inativo: Int,
+    val excluidosPorJornada: Map<MotivoInelegibilidadeTroca, Int>
+)
+
+/**
+ * Passo 2 do assistente de Trocas: colegas da equipe cuja troca COM o
+ * solicitante, simulada hipoteticamente, continua válida para os dois lados
+ * (categoria TRABALHO, turno diferente, sem violar 6x1 nem descanso mínimo
+ * de 11h). Reaproveita [avaliarElegibilidadeTroca] — nenhum segundo
+ * algoritmo (revisão 7K-3E-R2.1, seção 12/15).
+ */
+fun resolverColegasElegiveis(
+    referencia: ReferenciaTemporal,
+    data: String,
+    candidatosDoDia: List<ColegaTurnoDia>,
+    loginAtual: String,
+    ativos: Set<String>,
+    turnosMesSolicitante: TurnoMesEscalaIci,
+    turnosMesPorLogin: Map<String, TurnoMesEscalaIci>,
+    catalogo: Map<String, TipoTurnoEscalaIci>,
+    existeSolicitacaoAtiva: Boolean
+): ResultadoColegasElegiveis {
+    var mesmoUsuario = 0
+    var inativo = 0
+    val excluidosPorJornada = mutableMapOf<MotivoInelegibilidadeTroca, Int>()
+    val finais = mutableListOf<ColegaTurnoDia>()
+
+    for (colega in candidatosDoDia.distinctBy { it.login }) {
+        when {
+            colega.login == loginAtual -> mesmoUsuario++
+            colega.login !in ativos -> inativo++
+            else -> {
+                val turnosMesDestinatario = turnosMesPorLogin[colega.login]
+                if (turnosMesDestinatario == null) {
+                    excluidosPorJornada.merge(MotivoInelegibilidadeTroca.DESTINATARIO_NAO_TRABALHA, 1, Int::plus)
+                } else {
+                    when (val resultado = avaliarElegibilidadeTroca(referencia, data, turnosMesSolicitante, turnosMesDestinatario, catalogo, existeSolicitacaoAtiva)) {
+                        is ElegibilidadeTroca.Elegivel -> finais += colega
+                        is ElegibilidadeTroca.Inelegivel -> resultado.motivos.forEach { excluidosPorJornada.merge(it, 1, Int::plus) }
+                    }
+                }
+            }
+        }
+    }
+    return ResultadoColegasElegiveis(finais, mesmoUsuario, inativo, excluidosPorJornada)
 }

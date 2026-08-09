@@ -74,12 +74,20 @@ object EscalaIciScheduleMapper {
             endTime = endTime,
             crossesMidnight = dia.viraDia ?: tipo?.viraDia ?: type.crossesMidnightByDefault,
             teamMembers = teamMembers,
-            isRealData = true
+            isRealData = true,
+            sourceCode = dia.codigo
         )
     }
 
-    /** Mapeamento fixo código/categoria → [ShiftType] existente — mesmo compromisso documentado no KMP-Lab. */
-    private fun shiftTypeFor(codigo: String, categoria: String?): ShiftType = when (codigo.uppercase()) {
+    /**
+     * Mapeamento fixo código/categoria → [ShiftType] existente — mesmo
+     * compromisso documentado no KMP-Lab. Exposta (não `private`) para a UI
+     * reaproveitar a mesma resolução visual (cor/ícone) em "Quem trabalha
+     * nesse dia" em vez de uma segunda tabela paralela (seção 14 da revisão
+     * 7K-3E-R2) — usar SÓ para fins visuais, nunca para decidir elegibilidade
+     * de Trocas (isso continua sendo `catalogo[codigo].categoria` direto).
+     */
+    fun shiftTypeFor(codigo: String, categoria: String?): ShiftType = when (codigo.uppercase()) {
         "MD" -> ShiftType.MADRUGADA
         "M" -> ShiftType.MANHA
         "T" -> ShiftType.TARDE

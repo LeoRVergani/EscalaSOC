@@ -3,6 +3,7 @@ package br.com.leorvergani.escalasoc.data.trocas
 import android.util.Log
 import br.com.leorvergani.escalasoc.data.escalaici.DiaEscalaIci
 import br.com.leorvergani.escalasoc.data.escalaici.TipoTurnoEscalaIci
+import br.com.leorvergani.escalasoc.data.escalaici.TurnoMesEscalaIci
 import br.com.leorvergani.escalasoc.data.escalaici.awaitTask
 import br.com.leorvergani.escalasoc.data.escalaici.calcularTotais
 import br.com.leorvergani.escalasoc.data.escalaici.toWireMap
@@ -189,6 +190,28 @@ class TrocasEscalaRepository(
                 .any { it.data == data && statusEhAtivo(it.status) }
             if (duplicada) error("Você já tem uma solicitação em andamento para esse dia.")
 
+            // Defesa em profundidade nº 1 (revisão 7K-3E-R2.1, seção 18): a
+            // elegibilidade real (categoria/6x1/11h/data) já foi checada no
+            // Passo 2 do assistente com os dados carregados na abertura da
+            // tela — reavalia aqui, com o snapshot Firestore lido agora, antes
+            // de gravar. Mesma função usada no Passo 2 e nas defesas de
+            // Aceite/Aprovação — nenhum segundo algoritmo.
+            val turnoMesSolicitante = snapshotSolicitante.toTurnoMesEscalaIciOrNull()
+                ?: error("Escala publicada não encontrada para o solicitante.")
+            val turnoMesDestinatario = snapshotDestinatario.toTurnoMesEscalaIciOrNull()
+                ?: error("Escala publicada não encontrada para o destinatário.")
+            val elegibilidade = avaliarElegibilidadeTroca(
+                referencia = referenciaAgora(),
+                data = data,
+                turnosMesSolicitante = turnoMesSolicitante,
+                turnosMesDestinatario = turnoMesDestinatario,
+                catalogo = catalogo,
+                existeSolicitacaoAtiva = duplicada
+            )
+            if (elegibilidade is ElegibilidadeTroca.Inelegivel) {
+                error(mensagemInelegibilidade(elegibilidade.motivos, "Esta troca não está mais disponível porque a escala foi alterada."))
+            }
+
             val jornadaSolicitante = horarioDoDia(diaSolicitante, catalogo)
             val jornadaDestinatario = horarioDoDia(diaDestinatario, catalogo)
             val trocaId = UUID.randomUUID().toString()
@@ -311,7 +334,8 @@ class TrocasEscalaRepository(
         trocaId: String,
         destinatario: Colaborador,
         aceitar: Boolean,
-        motivoRecusa: String? = null
+        motivoRecusa: String? = null,
+        catalogo: Map<String, TipoTurnoEscalaIci> = emptyMap()
     ): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val snapshot = firestore.collection(CollectionTrocas).document(trocaId).get().awaitTask()
@@ -320,6 +344,29 @@ class TrocasEscalaRepository(
             val novoStatus = if (aceitar) StatusTroca.PENDENTE_GESTOR else StatusTroca.RECUSADA_USUARIO
             if (!transicaoPermitida(troca.status, novoStatus)) {
                 error("Transição de ${troca.status} para $novoStatus não é permitida.")
+            }
+
+            // Defesa em profundidade nº 2 (revisão 7K-3E-R2.1, seção 19): só
+            // faz sentido revalidar 6x1/11h no aceite (a recusa não muda nada
+            // na escala). Usa o mesmo `snapshotValidacao` já gravado na
+            // criação para achar os dois documentos `turnosMes` atuais.
+            if (aceitar) {
+                val snapshotSolicitante = firestore.collection(CollectionTurnosMes).document(troca.snapshotValidacao.solicitanteDocId).get().awaitTask()
+                val snapshotDestinatario = firestore.collection(CollectionTurnosMes).document(troca.snapshotValidacao.destinatarioDocId).get().awaitTask()
+                val turnoMesSolicitante = snapshotSolicitante.toTurnoMesEscalaIciOrNull()
+                    ?: error("Escala publicada não encontrada para o solicitante.")
+                val turnoMesDestinatario = snapshotDestinatario.toTurnoMesEscalaIciOrNull()
+                    ?: error("Escala publicada não encontrada para o destinatário.")
+                val elegibilidade = avaliarElegibilidadeTroca(
+                    referencia = referenciaAgora(),
+                    data = troca.data,
+                    turnosMesSolicitante = turnoMesSolicitante,
+                    turnosMesDestinatario = turnoMesDestinatario,
+                    catalogo = catalogo
+                )
+                if (elegibilidade is ElegibilidadeTroca.Inelegivel) {
+                    error(mensagemInelegibilidade(elegibilidade.motivos, "Esta troca não pode mais ser aceita porque as escalas foram alteradas e o resultado deixaria de atender às regras de jornada."))
+                }
             }
 
             val agora = nowIso()
@@ -472,6 +519,26 @@ class TrocasEscalaRepository(
                     error("A escala mudou desde que a troca foi solicitada. Peça para recriar a solicitação.")
                 }
 
+                // Defesa em profundidade nº 3 (revisão 7K-3E-R2.1, seção 20):
+                // além da checagem de desatualização acima (turno mudou?),
+                // recalcula categoria/data/6x1/11h com os `turnosMes` lidos
+                // agora mesmo, dentro da transação — mesma função de
+                // elegibilidade do Passo 2/criação/aceite.
+                val turnoMesSolicitante = solicitanteSnapshot.toTurnoMesEscalaIciOrNull()
+                    ?: error("Escala publicada não encontrada para o solicitante.")
+                val turnoMesDestinatario = destinatarioSnapshot.toTurnoMesEscalaIciOrNull()
+                    ?: error("Escala publicada não encontrada para o destinatário.")
+                val elegibilidade = avaliarElegibilidadeTroca(
+                    referencia = referenciaAgora(),
+                    data = troca.data,
+                    turnosMesSolicitante = turnoMesSolicitante,
+                    turnosMesDestinatario = turnoMesDestinatario,
+                    catalogo = catalogo
+                )
+                if (elegibilidade is ElegibilidadeTroca.Inelegivel) {
+                    error(mensagemInelegibilidade(elegibilidade.motivos, "A troca não pode mais ser aprovada porque as escalas foram alteradas e o resultado deixaria de atender às regras de jornada (6x1/descanso mínimo). Motivos: ${elegibilidade.motivos.joinToString()}"))
+                }
+
                 val (novosDiasSolicitante, novosDiasDestinatario) = aplicarTrocaNosDias(diasSolicitante, diasDestinatario, troca.data)
                 // Mesmo passo 4 de gestorAprovarEPublicarTroca (trocasRepository.ts,
                 // Escala-ICI/main): recalcular totais a partir dos novos `dias`, na
@@ -596,6 +663,20 @@ private fun DocumentSnapshot.toDiasMap(): Map<String, DiaEscalaIci> {
     @Suppress("UNCHECKED_CAST")
     val raw = get("dias") as? Map<String, Map<String, Any?>> ?: emptyMap()
     return raw.mapValues { (_, dia) -> dia.toDiaEscalaIci() }
+}
+
+/** Reconstrói o `TurnoMesEscalaIci` completo a partir de um snapshot de `turnosMes` — usado nas 3 defesas em profundidade para reavaliar [avaliarElegibilidadeTroca] com dados frescos do servidor (revisão 7K-3E-R2.1, seção 18-20). */
+private fun DocumentSnapshot.toTurnoMesEscalaIciOrNull(): TurnoMesEscalaIci? {
+    if (!exists()) return null
+    return TurnoMesEscalaIci(
+        login = getString("login") ?: return null,
+        equipeId = getString("equipeId") ?: return null,
+        competencia = getString("competencia") ?: return null,
+        periodoInicio = getString("periodoInicio").orEmpty(),
+        periodoFim = getString("periodoFim").orEmpty(),
+        status = getString("status").orEmpty(),
+        dias = toDiasMap()
+    )
 }
 
 private fun Map<String, Any?>.toDiaEscalaIci(): DiaEscalaIci = DiaEscalaIci(

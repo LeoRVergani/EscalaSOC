@@ -39,6 +39,23 @@ class EquipeDoDiaTest {
         assertEquals(2, porDia.getValue("2026-08-10").size)
     }
 
+    // F) login conhecido -> nome amigável; nome ausente -> login como fallback (seção 15/30-F da revisão 7K-3E-R2).
+    @Test
+    fun `resolverPorDia usa usuarios login nome quando disponivel`() {
+        val usuarios = listOf(usuario("ataborda", "Alexandre Taborda"))
+        val escalas = listOf(escala("ataborda", mapOf("2026-08-10" to DiaEscalaIci("T", null, null, null, null))))
+        val colega = EquipeDoDia.resolverPorDia(usuarios, escalas).getValue("2026-08-10").single()
+        assertEquals("Alexandre Taborda", colega.nome)
+    }
+
+    @Test
+    fun `resolverPorDia cai para o login quando o nome esta em branco no Firestore`() {
+        val usuarios = listOf(usuario("ataborda", nome = ""))
+        val escalas = listOf(escala("ataborda", mapOf("2026-08-10" to DiaEscalaIci("T", null, null, null, null))))
+        val colega = EquipeDoDia.resolverPorDia(usuarios, escalas).getValue("2026-08-10").single()
+        assertEquals("ataborda", colega.nome)
+    }
+
     @Test
     fun `resolverPorDia ignora usuario inativo`() {
         val usuarios = listOf(usuario("lvergani", "Leonardo Vergani"), usuario("inativo", "Fulano Inativo", ativo = false))

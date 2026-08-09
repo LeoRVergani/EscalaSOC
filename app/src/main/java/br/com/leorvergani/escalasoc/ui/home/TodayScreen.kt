@@ -265,8 +265,11 @@ private fun HeroWeatherChip(weather: WeatherForecastResult?) {
 @Composable
 private fun HeroTeamLine(day: ShiftDay) {
     if (day.teamMembers.isNotEmpty()) {
+        // 1 nome: mostra por extenso; vários: primeiro nome + "+N" em vez de
+        // truncar a frase inteira de forma estranha (seção 24 da revisão 7K-3E-R2).
+        val valor = if (day.teamMembers.size == 1) day.teamMembers.first() else "${day.teamMembers.first()} +${day.teamMembers.size - 1}"
         Text(
-            heroMetaText(label = "Com:", value = day.teamMembers.joinToString(", ")),
+            heroMetaText(label = "Com:", value = valor),
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.72f),
             maxLines = 2,

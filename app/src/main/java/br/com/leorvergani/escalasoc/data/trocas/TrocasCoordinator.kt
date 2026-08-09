@@ -176,26 +176,82 @@ class TrocasCoordinator(
         listenerNotificacoes = null
     }
 
-    /** Dias em que o usuário logado tem jornada de trabalho publicada — passo 1 do assistente (seção 27). */
+    /** `dataIso` -> existe solicitação ativa (não finalizada) do usuário logado para esse dia — usada para excluir o dia já no Passo 1 (seção 34 da revisão 7K-3E-R2.1), não só no Passo 3. */
+    private fun datasComSolicitacaoAtivaDoUsuario(): Set<String> =
+        state.minhasTrocas.filter { statusEhAtivo(it.status) }.map { it.data }.toSet()
+
+    /** `login` -> `turnosMes` da equipe na competência corrente — base para simular a troca dos dois lados sem uma segunda leitura Firestore (a lista já vem de [TrocasUiState.equipeEscalas]). */
+    private fun turnosMesPorLogin(): Map<String, TurnoMesEscalaIci> =
+        state.equipeEscalas.associateBy { it.login }
+
+    /**
+     * Dias em que o usuário logado tem jornada de trabalho elegível para
+     * troca — passo 1 do assistente (seção 27/33/34 da revisão 7K-3E-R2.1):
+     * nunca no passado, nunca com o turno de hoje já iniciado, categoria
+     * TRABALHO, sem solicitação ativa. Diagnóstico sanitizado (revisão
+     * 7K-3E-R2, seção 3) — nunca imprime token/documento completo, só
+     * contadores.
+     */
     fun diasElegiveisParaTroca(): List<String> {
-        val escala = state.minhaEscala ?: return emptyList()
-        return escala.dias.entries
-            .filter { (_, dia) -> state.catalogo[dia.codigo]?.categoria in TrabalhoCategorias }
-            .map { it.key }
-            .sorted()
+        val usuario = state.usuario
+        val escala = state.minhaEscala
+        if (escala == null) {
+            Log.d(
+                LogTag,
+                "diasElegiveis: minhaEscala=NULA login=${usuario?.login} equipeId=${usuario?.equipeId} " +
+                    "competencia=${state.competencia} — nenhuma turnosMes PUBLICADA resolvida para o usuário"
+            )
+            return emptyList()
+        }
+        val referencia = referenciaAgora()
+        val resultado = resolverDiasElegiveis(referencia, escala, state.catalogo, datasComSolicitacaoAtivaDoUsuario())
+        Log.d(
+            LogTag,
+            "diasElegiveis: login=${escala.login} equipeId=${escala.equipeId} competencia=${escala.competencia} " +
+                "turnosMesDocId=${escala.equipeId}_${escala.login}_${escala.competencia} status=${escala.status} " +
+                "referencia=${referencia.dataIso} totalDias=${escala.dias.size} catalogoTamanho=${state.catalogo.size} " +
+                "elegiveisFinal=${resultado.elegiveis.size} excluidos=${resultado.excluidos}"
+        )
+        return resultado.elegiveis
     }
 
     /**
-     * Colegas elegíveis para o dia escolhido — mesma equipe, ativos, com
-     * jornada nesse dia, turno diferente do solicitante (seção 28/23).
+     * Colegas cuja troca hipotética COM o solicitante, nesse dia, é
+     * genuinamente válida para os dois lados — passo 2 do assistente (seção
+     * 12/15/28 da revisão 7K-3E-R2.1). Reaproveita [avaliarElegibilidadeTroca]
+     * (mesma função usada nas 3 defesas em profundidade). Diagnóstico
+     * sanitizado (revisão 7K-3E-R2, seção 4).
      */
     fun colegasElegiveis(dataIso: String): List<ColegaTurnoDia> {
-        val login = state.login ?: return emptyList()
-        val meuCodigo = state.minhaEscala?.dias?.get(dataIso)?.codigo ?: return emptyList()
+        val login = state.login
+        val escala = state.minhaEscala
+        if (login == null || escala == null) {
+            Log.d(LogTag, "colegasElegiveis: pré-condição ausente data=$dataIso loginResolvido=${login != null} minhaEscalaResolvida=${escala != null}")
+            return emptyList()
+        }
         val ativos = state.equipeUsuarios.filter { it.ativo }.map { it.login }.toSet()
-        return state.colegasPorDia[dataIso].orEmpty()
-            .filter { it.login != login && it.login in ativos && it.codigo != meuCodigo }
-            .distinctBy { it.login }
+        val candidatosDoDia = state.colegasPorDia[dataIso].orEmpty()
+        val existeSolicitacaoAtiva = dataIso in datasComSolicitacaoAtivaDoUsuario()
+        val resultado = resolverColegasElegiveis(
+            referencia = referenciaAgora(),
+            data = dataIso,
+            candidatosDoDia = candidatosDoDia,
+            loginAtual = login,
+            ativos = ativos,
+            turnosMesSolicitante = escala,
+            turnosMesPorLogin = turnosMesPorLogin(),
+            catalogo = state.catalogo,
+            existeSolicitacaoAtiva = existeSolicitacaoAtiva
+        )
+
+        Log.d(
+            LogTag,
+            "colegasElegiveis: data=$dataIso equipeId=${state.usuario?.equipeId} competencia=${state.competencia} " +
+                "usuariosEquipe=${state.equipeUsuarios.size} ativos=${ativos.size} turnosMesPublicadaEquipe=${state.equipeEscalas.size} " +
+                "candidatosComDiaNaData=${candidatosDoDia.distinctBy { it.login }.size} candidatosFinais=${resultado.finais.size} " +
+                "excluidos[MESMO_USUARIO=${resultado.mesmoUsuario},INATIVO=${resultado.inativo}] excluidosPorJornada=${resultado.excluidosPorJornada}"
+        )
+        return resultado.finais
     }
 
     suspend fun criarSolicitacao(dataIso: String, destinatarioLogin: String, mensagem: String): Result<String> {
@@ -223,7 +279,7 @@ class TrocasCoordinator(
 
     suspend fun responder(trocaId: String, aceitar: Boolean, motivoRecusa: String? = null): Result<Unit> {
         val usuario = state.usuario ?: return Result.failure(IllegalStateException("Usuário não resolvido."))
-        return repository.responderSolicitacao(trocaId, TrocasEscalaRepository.Colaborador(usuario.login, usuario.nome, usuario.ativo), aceitar, motivoRecusa)
+        return repository.responderSolicitacao(trocaId, TrocasEscalaRepository.Colaborador(usuario.login, usuario.nome, usuario.ativo), aceitar, motivoRecusa, state.catalogo)
     }
 
     suspend fun gestorRecusar(trocaId: String, motivo: String): Result<Unit> {
@@ -236,7 +292,29 @@ class TrocasCoordinator(
         return repository.gestorAprovarEPublicar(trocaId, TrocasEscalaRepository.Colaborador(usuario.login, usuario.nome, usuario.ativo), state.catalogo)
     }
 
-    suspend fun marcarNotificacaoComoLida(notificacaoId: String): Result<Unit> = repository.marcarNotificacaoComoLida(notificacaoId)
+    /**
+     * Marca como lida de forma otimista: atualiza `state`/[TrocasNotificacoesBadge]
+     * imediatamente (a lista/badge não podem esperar o round-trip do
+     * Firestore para refletir o toque do usuário — bug real da revisão
+     * 7K-3E-R2, seção 17) e só depois grava no servidor. O listener em tempo
+     * real (`observarNotificacoes`) é quem tem a palavra final: se a escrita
+     * falhar, o próximo evento do listener desfaz a atualização otimista
+     * (volta a aparecer como não lida) — nunca fica "escondida" incorretamente
+     * para sempre.
+     */
+    suspend fun marcarNotificacaoComoLida(notificacaoId: String): Result<Unit> {
+        val agora = nowIso()
+        state = state.copy(
+            notificacoes = state.notificacoes.map { if (it.id == notificacaoId) it.copy(lidaEm = agora) else it }
+        )
+        TrocasNotificacoesBadge.naoLidas = state.notificacoes.count { it.lidaEm == null }
+
+        val resultado = repository.marcarNotificacaoComoLida(notificacaoId)
+        resultado.onFailure {
+            Log.w(LogTag, "Falha ao marcar notificação como lida id=$notificacaoId classe=${it::class.simpleName}", it)
+        }
+        return resultado
+    }
 
     suspend fun buscarTroca(trocaId: String): Result<SolicitacaoTroca?> = repository.buscarTroca(trocaId)
 
@@ -288,7 +366,6 @@ class TrocasCoordinator(
 
     private companion object {
         const val LogTag = "TrocasCoordinator"
-        val TrabalhoCategorias = setOf("TRABALHO", "PLANTAO", "EXTRA")
     }
 }
 

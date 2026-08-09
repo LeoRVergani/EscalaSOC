@@ -72,6 +72,7 @@ fun TrocaDetalheDialog(
     var mostrarRecusaGestor by remember { mutableStateOf(false) }
     var mostrarRecusaColega by remember { mutableStateOf(false) }
     var concluido by remember { mutableStateOf(false) }
+    var mensagemConcluido by remember { mutableStateOf("") }
     var alertasHipoteticos by remember(troca.trocaId) { mutableStateOf<AlertasHipoteticosTroca?>(null) }
 
     LaunchedEffect(troca.trocaId) {
@@ -89,7 +90,7 @@ fun TrocaDetalheDialog(
     val souSolicitante = trocaAtual.solicitanteLogin == meuLogin
     val souDestinatario = trocaAtual.destinatarioLogin == meuLogin
 
-    fun executar(acao: suspend () -> Result<Unit>) {
+    fun executar(mensagemSucesso: String, acao: suspend () -> Result<Unit>) {
         if (carregando) return
         carregando = true
         erro = null
@@ -97,7 +98,7 @@ fun TrocaDetalheDialog(
             val resultado = acao()
             carregando = false
             resultado.fold(
-                onSuccess = { concluido = true },
+                onSuccess = { concluido = true; mensagemConcluido = mensagemSucesso },
                 onFailure = { erro = it.message ?: "Não foi possível concluir a ação." }
             )
         }
@@ -120,7 +121,7 @@ fun TrocaDetalheDialog(
 
             if (concluido) {
                 SocCard(borderColor = SocTertiary.copy(alpha = 0.4f)) {
-                    Text("Ação registrada.", color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(mensagemConcluido, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
                 TextButton(onClick = onDismiss) { Text("Fechar", color = SocPrimary) }
                 return@Column
@@ -155,7 +156,7 @@ fun TrocaDetalheDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton(onClick = { mostrarRecusaColega = false }, enabled = !carregando) { Text("Voltar", color = SocPrimary) }
                         Button(
-                            onClick = { executar { coordinator.responder(trocaAtual.trocaId, aceitar = false, motivoRecusa = motivoRecusa) } },
+                            onClick = { executar("Solicitação recusada.") { coordinator.responder(trocaAtual.trocaId, aceitar = false, motivoRecusa = motivoRecusa) } },
                             enabled = !carregando,
                             colors = ButtonDefaults.buttonColors(containerColor = AlertCritical, contentColor = SocOnPrimary)
                         ) { Text("Confirmar recusa") }
@@ -169,7 +170,7 @@ fun TrocaDetalheDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton(onClick = { mostrarRecusaColega = true }, enabled = !carregando) { Text("Recusar", color = AlertCritical) }
                         Button(
-                            onClick = { executar { coordinator.responder(trocaAtual.trocaId, aceitar = true) } },
+                            onClick = { executar("Solicitação aceita.") { coordinator.responder(trocaAtual.trocaId, aceitar = true) } },
                             enabled = !carregando,
                             colors = ButtonDefaults.buttonColors(containerColor = SocPrimary, contentColor = SocOnPrimary)
                         ) {
@@ -182,7 +183,7 @@ fun TrocaDetalheDialog(
 
             // Cancelamento pelo solicitante enquanto ainda for permitido
             if (souSolicitante && (trocaAtual.status == StatusTroca.PENDENTE_USUARIO || trocaAtual.status == StatusTroca.PENDENTE_GESTOR)) {
-                TextButton(onClick = { executar { coordinator.cancelar(trocaAtual.trocaId) } }, enabled = !carregando) {
+                TextButton(onClick = { executar("Solicitação cancelada.") { coordinator.cancelar(trocaAtual.trocaId) } }, enabled = !carregando) {
                     Text("Cancelar solicitação", color = AlertCritical)
                 }
             }
@@ -217,7 +218,7 @@ fun TrocaDetalheDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton(onClick = { mostrarRecusaGestor = false }, enabled = !carregando) { Text("Voltar", color = SocPrimary) }
                         Button(
-                            onClick = { executar { coordinator.gestorRecusar(trocaAtual.trocaId, motivoRecusa) } },
+                            onClick = { executar("Solicitação recusada.") { coordinator.gestorRecusar(trocaAtual.trocaId, motivoRecusa) } },
                             enabled = !carregando,
                             colors = ButtonDefaults.buttonColors(containerColor = AlertCritical, contentColor = SocOnPrimary)
                         ) { Text("Confirmar recusa") }
@@ -226,7 +227,7 @@ fun TrocaDetalheDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton(onClick = { mostrarRecusaGestor = true }, enabled = !carregando) { Text("Recusar", color = AlertCritical) }
                         Button(
-                            onClick = { executar { coordinator.gestorAprovar(trocaAtual.trocaId) } },
+                            onClick = { executar("Troca aprovada e publicada.") { coordinator.gestorAprovar(trocaAtual.trocaId) } },
                             enabled = !carregando,
                             colors = ButtonDefaults.buttonColors(containerColor = SocTertiary, contentColor = SocOnPrimary)
                         ) {

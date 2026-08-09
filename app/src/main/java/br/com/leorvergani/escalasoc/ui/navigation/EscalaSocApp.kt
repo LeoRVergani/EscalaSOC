@@ -28,11 +28,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import br.com.leorvergani.escalasoc.data.session.UserSession
+import br.com.leorvergani.escalasoc.data.trocas.TrocasCoordinator
 import br.com.leorvergani.escalasoc.data.trocas.TrocasNotificacoesBadge
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -62,12 +66,29 @@ private data class NavTab(
     val selectedIcon: ImageVector = icon
 )
 
+/** 1-9 mostra o número exato; acima disso satura em "9+" para não crescer indefinidamente (seção 20/31 da revisão 7K-3E-R2). */
+internal fun formatarBadgeTrocas(naoLidas: Int): String = if (naoLidas > 9) "9+" else naoLidas.toString()
+
 @Composable
 fun EscalaSocApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var plantaoOpen by remember { mutableStateOf(false) }
     var importOpen by remember { mutableStateOf(false) }
     var firebaseImportOpen by remember { mutableStateOf(false) }
+
+    // Hoisted (não criado dentro de TrocasScreen) para o badge de
+    // notificações ficar "always-on" — inicia junto com a sessão logada, não
+    // só quando a aba Trocas é aberta (revisão 7K-3E-R2, seção 19). Também é
+    // reaproveitado pelo "Solicitar troca" do calendário, para não duplicar
+    // a leitura de equipe/catálogo/escala feita por `iniciar()`.
+    val trocasCoordinator = remember { TrocasCoordinator() }
+    LaunchedEffect(UserSession.userEmail) {
+        if (UserSession.isLoggedIn) trocasCoordinator.iniciar()
+    }
+    DisposableEffect(Unit) {
+        onDispose { trocasCoordinator.pararListeners() }
+    }
+
     val tabs = listOf(
         NavTab("Hoje", Icons.Outlined.Home, Icons.Filled.Home),
         NavTab("Escala", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
@@ -99,26 +120,31 @@ fun EscalaSocApp() {
                                 firebaseImportOpen = false
                             },
                             icon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (selected) 36.dp else 24.dp)
-                                        .clip(PremiumShapes.navPill)
-                                        .background(if (selected) SocPrimary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent),
-                                    contentAlignment = Alignment.Center
+                                val naoLidas = if (item.label == "Trocas") TrocasNotificacoesBadge.naoLidas else 0
+                                // BadgedBox precisa envolver o Box de FORA para dentro — o badge
+                                // é desenhado fora dos limites do ícone (canto superior-direito);
+                                // se ficasse dentro do Box com .clip(), o próprio clip cortava o
+                                // badge pela metade (bug real reportado em teste físico, seção 20
+                                // da revisão 7K-3E-R2).
+                                BadgedBox(
+                                    badge = {
+                                        if (naoLidas > 0) {
+                                            Badge { Text(formatarBadgeTrocas(naoLidas)) }
+                                        }
+                                    }
                                 ) {
-                                    val icone = @Composable {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (selected) 36.dp else 24.dp)
+                                            .clip(PremiumShapes.navPill)
+                                            .background(if (selected) SocPrimary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Icon(
                                             imageVector = if (selected) item.selectedIcon else item.icon,
                                             contentDescription = item.label,
                                             modifier = Modifier.size(22.dp)
                                         )
-                                    }
-                                    if (item.label == "Trocas" && TrocasNotificacoesBadge.naoLidas > 0) {
-                                        BadgedBox(badge = { Badge { Text(TrocasNotificacoesBadge.naoLidas.toString()) } }) {
-                                            icone()
-                                        }
-                                    } else {
-                                        icone()
                                     }
                                 }
                             },
@@ -159,14 +185,20 @@ fun EscalaSocApp() {
                         importOpen = false
                         plantaoOpen = true
                     })
-                    1 -> CalendarScreen(onOpenPlantao = {
-                        importOpen = false
-                        plantaoOpen = true
-                    })
-                    2 -> TrocasScreen(onOpenPlantao = {
-                        importOpen = false
-                        plantaoOpen = true
-                    })
+                    1 -> CalendarScreen(
+                        trocasCoordinator = trocasCoordinator,
+                        onOpenPlantao = {
+                            importOpen = false
+                            plantaoOpen = true
+                        }
+                    )
+                    2 -> TrocasScreen(
+                        coordinator = trocasCoordinator,
+                        onOpenPlantao = {
+                            importOpen = false
+                            plantaoOpen = true
+                        }
+                    )
                     3 -> AlertsScreen(onOpenPlantao = {
                         importOpen = false
                         plantaoOpen = true

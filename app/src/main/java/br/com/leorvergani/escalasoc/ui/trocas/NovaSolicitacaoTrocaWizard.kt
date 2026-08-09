@@ -1,6 +1,7 @@
 package br.com.leorvergani.escalasoc.ui.trocas
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,10 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.leorvergani.escalasoc.data.escalaici.ColegaTurnoDia
+import br.com.leorvergani.escalasoc.data.escalaici.EscalaIciScheduleMapper
 import br.com.leorvergani.escalasoc.data.trocas.LimiteMensagemTroca
 import br.com.leorvergani.escalasoc.data.trocas.TrocasCoordinator
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.SocPremiumBackground
+import br.com.leorvergani.escalasoc.ui.components.shiftColor
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
@@ -60,17 +64,23 @@ private enum class PassoWizard { DIA, COLEGA, CONFIRMACAO }
  * caracteres. Toda a elegibilidade (dias com jornada, colegas ativos com
  * turno diferente no mesmo dia) vem de [TrocasCoordinator] — esta tela só
  * apresenta as opções já calculadas.
+ *
+ * [diaPreSelecionado] é usado pelo "Solicitar troca" do calendário
+ * (`CalendarScreen`) — abre este MESMO assistente, já no Passo 2, em vez de
+ * duplicar o algoritmo de elegibilidade numa tela separada (revisão
+ * 7K-3E-R2, seção 8).
  */
 @Composable
 fun NovaSolicitacaoTrocaWizard(
     coordinator: TrocasCoordinator,
     onDismiss: () -> Unit,
-    onEnviado: () -> Unit
+    onEnviado: () -> Unit,
+    diaPreSelecionado: String? = null
 ) {
     val state = coordinator.state
     val scope = rememberCoroutineScope()
-    var passo by remember { mutableStateOf(PassoWizard.DIA) }
-    var diaEscolhido by remember { mutableStateOf<String?>(null) }
+    var passo by remember { mutableStateOf(if (diaPreSelecionado != null) PassoWizard.COLEGA else PassoWizard.DIA) }
+    var diaEscolhido by remember { mutableStateOf(diaPreSelecionado) }
     var colegaEscolhido by remember { mutableStateOf<ColegaTurnoDia?>(null) }
     var mensagem by remember { mutableStateOf("") }
     var enviando by remember { mutableStateOf(false) }
@@ -113,7 +123,7 @@ fun NovaSolicitacaoTrocaWizard(
                 IconButton(onClick = {
                     when (passo) {
                         PassoWizard.DIA -> onDismiss()
-                        PassoWizard.COLEGA -> passo = PassoWizard.DIA
+                        PassoWizard.COLEGA -> if (diaPreSelecionado != null) onDismiss() else passo = PassoWizard.DIA
                         PassoWizard.CONFIRMACAO -> passo = PassoWizard.COLEGA
                     }
                 }) {
@@ -135,17 +145,26 @@ fun NovaSolicitacaoTrocaWizard(
                     }
                     diasElegiveis.forEach { dataIso ->
                         val dia = state.minhaEscala?.dias?.get(dataIso)
+                        val codigo = dia?.codigo.orEmpty()
                         val tipo = dia?.let { state.catalogo[it.codigo] }
+                        val inicio = dia?.horaInicio ?: tipo?.horaInicio
+                        val fim = dia?.horaFim ?: tipo?.horaFim
                         OpcaoCard(
                             selecionado = diaEscolhido == dataIso,
                             onClick = { diaEscolhido = dataIso; passo = PassoWizard.COLEGA }
                         ) {
-                            Text(formatarDataCurta(dataIso), color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TurnoChip(codigo, tipo?.categoria)
+                                Text(formatarDataCurta(dataIso), color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            }
                             Text(
-                                "${tipo?.descricao ?: dia?.codigo.orEmpty()} · ${dia?.horaInicio ?: tipo?.horaInicio ?: "--"}–${dia?.horaFim ?: tipo?.horaFim ?: "--"}",
+                                tipo?.descricao ?: codigo,
                                 color = SocOnSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            if (inicio != null && fim != null) {
+                                Text("$inicio–$fim", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
@@ -163,9 +182,13 @@ fun NovaSolicitacaoTrocaWizard(
                             selecionado = colegaEscolhido?.login == colega.login,
                             onClick = { colegaEscolhido = colega; passo = PassoWizard.CONFIRMACAO }
                         ) {
-                            Text(colega.nome, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TurnoChip(colega.codigo, tipo?.categoria)
+                                Text(colega.nome, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                            val horario = if (tipo?.horaInicio != null && tipo.horaFim != null) " · ${tipo.horaInicio}–${tipo.horaFim}" else ""
                             Text(
-                                "${tipo?.descricao ?: colega.codigo} · ${tipo?.horaInicio ?: "--"}–${tipo?.horaFim ?: "--"} · [${colega.codigo}]",
+                                "${tipo?.descricao ?: colega.codigo}$horario",
                                 color = SocOnSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -217,6 +240,25 @@ fun NovaSolicitacaoTrocaWizard(
                 }
             }
         }
+    }
+}
+
+/** Pastilha colorida com o código do turno — mesma paleta de `ShiftColors` usada em Hoje/Escala/"Quem trabalha nesse dia" (`EscalaIciScheduleMapper.shiftTypeFor`), nenhuma tabela de cor paralela. */
+@Composable
+private fun TurnoChip(codigo: String, categoria: String?) {
+    val cor = shiftColor(EscalaIciScheduleMapper.shiftTypeFor(codigo, categoria))
+    Surface(
+        shape = CircleShape,
+        color = cor.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, cor.copy(alpha = 0.4f))
+    ) {
+        Text(
+            codigo,
+            color = cor,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
     }
 }
 

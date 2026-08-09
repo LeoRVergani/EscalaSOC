@@ -15,7 +15,16 @@ data class ShiftDay(
     val notes: String? = null,
     val teamMembers: List<String> = emptyList(),
     val isRealData: Boolean = false,
-    val alerts: List<ShiftAlert> = emptyList()
+    val alerts: List<ShiftAlert> = emptyList(),
+    /**
+     * Código real do contrato Firebase (`Dia.c`, ex.: "DF", "MD") quando a
+     * origem é [EscalaIciScheduleMapper] — nulo para escalas locais/XLS.
+     * NUNCA usar [type]`.code` (rótulo interno legado de [ShiftType], ex.:
+     * `FOLGA.code == "F"`) para representar esse código: os dois divergem
+     * para vários turnos (FOLGA/DF, FERIAS/X, etc.) e misturá-los produzia
+     * "F · DF" em vez de "DF · <descrição>" (bug real da revisão 7K-3E-R2).
+     */
+    val sourceCode: String? = null
 ) {
     val timeLabel: String
         get() = if (startTime != null && endTime != null) "$startTime → $endTime" else label
@@ -24,7 +33,11 @@ data class ShiftDay(
     val hasTimeRange: Boolean
         get() = startTime != null && endTime != null
 
+    /** Código a exibir: o real do Firebase quando disponível, senão o código interno legado (escalas locais/XLS). */
+    private val displayCode: String
+        get() = sourceCode ?: type.code
+
     /** "M · Manhã" — código bruto só quando o catálogo não resolveu uma descrição melhor (seção 8/9/10 da FASE 7K-3E). */
     val codeAndLabel: String
-        get() = if (label.isBlank() || label.equals(type.code, ignoreCase = true)) type.code else "${type.code} · $label"
+        get() = if (label.isBlank() || label.equals(displayCode, ignoreCase = true)) displayCode else "$displayCode · $label"
 }

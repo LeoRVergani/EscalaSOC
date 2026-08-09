@@ -42,6 +42,10 @@ object Jornada {
             ?: escalas.maxByOrNull { it.competencia }
     }
 
+    /** Porte de `adicionarDias()` (`packages/contrato/src/jornada.ts`) — soma/subtrai dias de calendário sobre uma data ISO (`YYYY-MM-DD`). */
+    fun adicionarDias(dataIso: String, quantidade: Int): String =
+        java.time.LocalDate.parse(dataIso).plusDays(quantidade.toLong()).toString()
+
     private data class PartesData(val ano: Int, val mes: Int, val dia: Int)
 
     private fun partesData(dataIso: String): PartesData {

@@ -36,7 +36,11 @@ class UsuarioEscalaIciRepository(
         val equipeId = getString("equipeId") ?: return null
         return UsuarioEscalaIci(
             login = login,
-            nome = getString("nome").orEmpty(),
+            // Login como fallback do nome amigável — único ponto de resolução
+            // (revisão 7K-3E-R2.1, seção 22): todo consumidor de `.nome` a
+            // partir daqui (equipe, Trocas, Perfil) já recebe algo exibível,
+            // mesmo quando `usuarios/{login}.nome` está vazio no Firestore.
+            nome = getString("nome")?.takeIf { it.isNotBlank() } ?: login,
             email = getString("email").orEmpty(),
             cargo = getString("cargo").orEmpty(),
             equipeId = equipeId,

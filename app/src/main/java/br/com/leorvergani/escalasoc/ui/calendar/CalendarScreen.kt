@@ -55,6 +55,7 @@ import br.com.leorvergani.escalasoc.data.schedule.AssignmentType
 import br.com.leorvergani.escalasoc.data.session.LoggedScheduleState
 import br.com.leorvergani.escalasoc.data.session.LoggedScheduleSyncCoordinator
 import br.com.leorvergani.escalasoc.data.session.ScaleSession
+import br.com.leorvergani.escalasoc.data.trocas.TrocasCoordinator
 import br.com.leorvergani.escalasoc.data.weather.WeatherRepository
 import br.com.leorvergani.escalasoc.domain.model.ShiftDay
 import br.com.leorvergani.escalasoc.domain.model.ShiftType
@@ -64,6 +65,7 @@ import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.components.WeatherMiniCard
 import br.com.leorvergani.escalasoc.ui.components.shiftColor
 import br.com.leorvergani.escalasoc.ui.components.shiftMarkerTextColor
+import br.com.leorvergani.escalasoc.ui.trocas.NovaSolicitacaoTrocaWizard
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnBackground
 import br.com.leorvergani.escalasoc.ui.theme.SocOnPrimary
@@ -85,11 +87,30 @@ import java.util.Locale
 private val weekHeaders = listOf("DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB")
 
 @Composable
-fun CalendarScreen(onOpenPlantao: () -> Unit = {}) {
+fun CalendarScreen(trocasCoordinator: TrocasCoordinator, onOpenPlantao: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val syncState = LoggedScheduleSyncCoordinator.state
     val parseResult = syncState.scale ?: ScaleSession.lastParseResult
+    var diaSolicitarTroca by remember { mutableStateOf<String?>(null) }
+
+    // "Solicitar troca" do calendário abre o MESMO assistente da aba Trocas,
+    // já no Passo 2 com o dia escolhido — nenhum outro algoritmo de
+    // elegibilidade para o CalendarScreen (revisão 7K-3E-R2, seção 8). Só
+    // habilitado quando o coordinator já resolveu a identidade/escala
+    // (mesma guarda usada em TrocasScreen).
+    diaSolicitarTroca?.let { dia ->
+        val trocasState = trocasCoordinator.state
+        if (!trocasState.carregando && trocasState.erro == null) {
+            NovaSolicitacaoTrocaWizard(
+                coordinator = trocasCoordinator,
+                diaPreSelecionado = dia,
+                onDismiss = { diaSolicitarTroca = null },
+                onEnviado = { diaSolicitarTroca = null }
+            )
+            return
+        }
+    }
 
     ScreenContainer(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp)) {
         PremiumHeader(onOpenPlantao = onOpenPlantao)
@@ -112,7 +133,8 @@ fun CalendarScreen(onOpenPlantao: () -> Unit = {}) {
                 syncState = syncState,
                 isRefreshing = syncState.isLoading,
                 refreshMessage = syncState.feedbackMessage ?: syncState.errorMessage,
-                onRefresh = { scope.launch { LoggedScheduleSyncCoordinator.refresh(context, showMessage = true) } }
+                onRefresh = { scope.launch { LoggedScheduleSyncCoordinator.refresh(context, showMessage = true) } },
+                onSolicitarTroca = { dataIso -> diaSolicitarTroca = dataIso }
             )
         }
     }
@@ -136,7 +158,8 @@ private fun RealCalendarContent(
     syncState: LoggedScheduleState,
     isRefreshing: Boolean,
     refreshMessage: String?,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onSolicitarTroca: (String) -> Unit
 ) {
     var selectedDay by remember(result) { mutableStateOf(result.bestInitialSelectedDay()) }
     var selectedDate by remember(result) { mutableStateOf(selectedDay?.date ?: result.periodStart ?: LocalDate.now()) }
@@ -176,7 +199,7 @@ private fun RealCalendarContent(
     if (showLegend) {
         InlineLegendCard()
     }
-    selectedDay?.let { RealDayDetailCard(it) }
+    selectedDay?.let { RealDayDetailCard(day = it, onSolicitarTroca = onSolicitarTroca) }
     selectedDay?.let { TeamOnDutyCard(day = it, syncState = syncState, result = result) }
 }
 
@@ -374,11 +397,10 @@ private fun PeriodDayCell(
 }
 
 @Composable
-private fun RealDayDetailCard(day: ShiftDay) {
+private fun RealDayDetailCard(day: ShiftDay, onSolicitarTroca: (String) -> Unit = {}) {
     val color = shiftColor(day.type)
     val context = LocalContext.current
     val weatherRepository = remember(context) { WeatherRepository(context.applicationContext) }
-    var showRequestSwapDialog by remember { mutableStateOf(false) }
     SocCard(borderColor = color.copy(alpha = 0.40f), containerColor = SocSurface.copy(alpha = 0.88f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(PremiumShapes.cardSmall).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -425,7 +447,7 @@ private fun RealDayDetailCard(day: ShiftDay) {
             }
         }
         Text(
-            text = if (day.teamMembers.isNotEmpty()) "Com: ${day.teamMembers.joinToString(", ")}" else "Equipe não localizada na escala",
+            text = comLinha(day.teamMembers),
             style = MaterialTheme.typography.bodySmall,
             color = SocOnSurfaceVariant,
             maxLines = 2,
@@ -449,19 +471,21 @@ private fun RealDayDetailCard(day: ShiftDay) {
             Text("$label: $note", style = MaterialTheme.typography.bodySmall, color = SocOnSurfaceVariant)
         }
         WeatherMiniCard(date = day.date, repository = weatherRepository)
-        if (day.type.isWorkShift) {
-            androidx.compose.material3.TextButton(onClick = { showRequestSwapDialog = true }) {
+        // Só para dias reais (Firebase) — o assistente precisa de um dataIso
+        // real (`Dia.c` do turnosMes), que a escala demo/XLS local não tem.
+        if (day.type.isWorkShift && day.isRealData) {
+            androidx.compose.material3.TextButton(onClick = { onSolicitarTroca(day.date.toString()) }) {
                 Text("Solicitar troca", color = SocPrimary)
             }
         }
     }
+}
 
-    if (showRequestSwapDialog) {
-        br.com.leorvergani.escalasoc.ui.swap.RequestSwapDialog(
-            day = day,
-            onDismiss = { showRequestSwapDialog = false }
-        )
-    }
+/** "Com: Nome" quando só um colega; "Com: Nome +N" quando vários e não coubesse a lista inteira (seção 24 da revisão 7K-3E-R2). */
+private fun comLinha(nomes: List<String>): String = when {
+    nomes.isEmpty() -> "Equipe não localizada na escala"
+    nomes.size == 1 -> "Com: ${nomes.first()}"
+    else -> "Com: ${nomes.first()} +${nomes.size - 1}"
 }
 
 private val AllShiftTurnos = listOf(ShiftType.MADRUGADA, ShiftType.MANHA, ShiftType.TARDE, ShiftType.NOITE)
@@ -513,7 +537,7 @@ private fun TeamOnDutyCardFirebase(day: ShiftDay, grupos: List<br.com.leorvergan
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 linha.forEach { grupo ->
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        ShiftTurnoTabDinamico(codigo = grupo.codigo, descricao = grupo.descricao, active = grupo.codigo == day.type.code)
+                        ShiftTurnoTabDinamico(codigo = grupo.codigo, descricao = grupo.descricao, active = grupo.codigo == day.sourceCode)
                         TurnoNamesColumnDinamico(nomes = grupo.nomes, selfName = selfName)
                     }
                 }
@@ -523,9 +547,17 @@ private fun TeamOnDutyCardFirebase(day: ShiftDay, grupos: List<br.com.leorvergan
     }
 }
 
+/**
+ * Cor real do turno (mesmo [shiftColor] usado no Resumo da semana/
+ * calendário) — nunca uma segunda paleta cinza paralela (seção 14 da
+ * revisão 7K-3E-R2). `categoria=null` é seguro aqui: todos os códigos
+ * padrão (MD/M/T/N/X/DF/DU/FOLGA/BH/AN/HE/AFA) já têm um `when` fixo em
+ * `shiftTypeFor` que não depende da categoria — ela só entra como
+ * fallback para um código totalmente desconhecido do catálogo.
+ */
 @Composable
 private fun ShiftTurnoTabDinamico(codigo: String, descricao: String, active: Boolean, modifier: Modifier = Modifier) {
-    val color = if (active) SocPrimary else SocOnSurfaceVariant
+    val color = shiftColor(br.com.leorvergani.escalasoc.data.escalaici.EscalaIciScheduleMapper.shiftTypeFor(codigo, null))
     Column(
         modifier = modifier
             .fillMaxWidth()

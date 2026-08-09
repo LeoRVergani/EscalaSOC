@@ -1,5 +1,6 @@
 package br.com.leorvergani.escalasoc.ui.trocas
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import br.com.leorvergani.escalasoc.data.session.UserSession
 import br.com.leorvergani.escalasoc.data.trocas.SeveridadeStatusTroca
 import br.com.leorvergani.escalasoc.data.trocas.SolicitacaoTroca
 import br.com.leorvergani.escalasoc.data.trocas.StatusTroca
@@ -61,27 +59,29 @@ private enum class TrocasAba(val titulo: String) {
     HISTORICO("Histórico")
 }
 
+private const val MaxNotificacoesVisiveis = 3
+
+/**
+ * [coordinator] é hoisted em [br.com.leorvergani.escalasoc.ui.navigation.EscalaSocApp]
+ * (não criado aqui) — mesma instância que já iniciou/mantém os listeners
+ * desde o login, para o badge da navegação ficar "always-on" (revisão
+ * 7K-3E-R2, seção 19) e para o "Solicitar troca" do calendário reaproveitar
+ * a identidade/elegibilidade já resolvida, sem nova leitura duplicada.
+ */
 @Composable
-fun TrocasScreen(onOpenPlantao: () -> Unit = {}) {
-    val coordinator = remember { TrocasCoordinator() }
+fun TrocasScreen(coordinator: TrocasCoordinator, onOpenPlantao: () -> Unit = {}) {
     val state = coordinator.state
     val scope = rememberCoroutineScope()
     var abaSelecionada by remember { mutableStateOf(TrocasAba.MINHAS) }
     var showWizard by remember { mutableStateOf(false) }
     var trocaSelecionada by remember { mutableStateOf<SolicitacaoTroca?>(null) }
-
-    LaunchedEffect(UserSession.userEmail) {
-        coordinator.iniciar()
-    }
-    DisposableEffect(Unit) {
-        onDispose { coordinator.pararListeners() }
-    }
+    var mensagemNotificacao by remember { mutableStateOf<String?>(null) }
 
     if (showWizard && !state.carregando && state.erro == null) {
         NovaSolicitacaoTrocaWizard(
             coordinator = coordinator,
             onDismiss = { showWizard = false },
-            onEnviado = { showWizard = false }
+            onEnviado = { showWizard = false; mensagemNotificacao = "Solicitação criada." }
         )
         return
     }
@@ -96,8 +96,6 @@ fun TrocasScreen(onOpenPlantao: () -> Unit = {}) {
         )
         return
     }
-
-    var mensagemNotificacao by remember { mutableStateOf<String?>(null) }
 
     fun abrirNotificacao(notificacao: br.com.leorvergani.escalasoc.data.trocas.NotificacaoTroca) {
         scope.launch { coordinator.marcarNotificacaoComoLida(notificacao.id) }
@@ -127,11 +125,17 @@ fun TrocasScreen(onOpenPlantao: () -> Unit = {}) {
 
         val naoLidas = state.notificacoes.filter { it.lidaEm == null }
         if (naoLidas.isNotEmpty()) {
+            var mostrarTodas by remember { mutableStateOf(false) }
+            val visiveis = if (mostrarTodas) naoLidas else naoLidas.take(MaxNotificacoesVisiveis)
             SocCard(borderColor = SocPrimary.copy(alpha = 0.3f)) {
                 Text("Notificações", color = SocOnSurface, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                naoLidas.forEach { notificacao ->
-                    Surface(onClick = { abrirNotificacao(notificacao) }, color = androidx.compose.ui.graphics.Color.Transparent) {
-                        Text(notificacao.mensagem, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+                visiveis.forEach { notificacao ->
+                    NotificacaoLinha(notificacao = notificacao, onClick = { abrirNotificacao(notificacao) })
+                }
+                val restantes = naoLidas.size - visiveis.size
+                if (restantes > 0) {
+                    TextButton(onClick = { mostrarTodas = true }) {
+                        Text("Ver mais $restantes notificações", color = SocPrimary)
                     }
                 }
             }
@@ -205,6 +209,30 @@ private fun TrocasLoadingCard() {
 private fun TrocasErrorCard(mensagem: String) {
     SocCard(borderColor = AlertCritical.copy(alpha = 0.35f)) {
         Text(mensagem, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Uma notificação não lida — ponto indicador, título, descrição curta e data/hora (seção 23 da revisão 7K-3E-R2). Ao tocar, marca como lida e abre a troca. */
+@Composable
+private fun NotificacaoLinha(notificacao: br.com.leorvergani.escalasoc.data.trocas.NotificacaoTroca, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(SocPrimary)
+            )
+            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                Text(notificacao.titulo, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(notificacao.mensagem, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(formatarInstanteTroca(notificacao.criadoEm), color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
 
