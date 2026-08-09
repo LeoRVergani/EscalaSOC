@@ -655,3 +655,35 @@ esse link/instala a partir dele antes de deixar rodando por muito tempo.
 SUCCESSFUL. `git diff --check` — sem erros. Firebase target do APK
 reconfirmado (`escala-ici-staging`, verificado no `resources.arsc`
 empacotado, não só no arquivo fonte).
+
+---
+
+## 21. `versionCode` desatualizado — atualização in-app não detectava a nova build
+
+Depois da seção 20, o usuário reportou que o app dizia "já está na versão
+mais recente" mesmo com o novo APK/`version.json` publicados. Causa raiz:
+`AppUpdateManager.checkDownloadAndInstall()`/`checkOnly()`
+(`data/update/AppUpdateManager.kt`) comparam **só** `manifest.versionCode >
+BuildConfig.VERSION_CODE` — `versionName` nunca entra na decisão. O
+`version.json` publicado na seção 20 manteve `versionCode: 33` (igual ao já
+instalado), então nenhuma build nova era detectada, independente do
+`versionName` (o usuário já tinha alterado manualmente `versionName` para
+`"1.20.5"` no `version.json`, mas isso sozinho não tem efeito no checker).
+
+**Correção**: `app/build.gradle.kts` — `versionCode 33 -> 34`, `versionName
+"1.20.4" -> "1.20.5"` (MINOR, consistente com a regra de
+`docs/spec/09-RELEASE-E-VERSIONAMENTO.md` — melhoria/correções sem quebra de
+fluxo). APK release regerado (`versionCode`/`versionName` confirmados via
+`aapt2 dump badging`: `34`/`1.20.5`), Firebase target reconfirmado
+(`escala-ici-staging`), republicado em
+`/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk`;
+`version.json` local atualizado para `versionCode: 34` (mesmo
+`apkUrl`/link público — não trocado).
+
+**Importante**: os arquivos em `dropbox_update_scripts/` são locais — o
+usuário precisa repetir o passo de publicação real (upload para o Dropbox
+público, via `publicar_update.sh`/upload manual) depois de cada atualização
+desses arquivos, já que o Claude só atualiza o conteúdo local.
+
+SHA-256 do APK `1.20.5`/versionCode 34:
+`154b2ed88bdf73c1472dff69d765d8f3a2dfcae8b57bcef426d841e2290a1fe1`.
