@@ -26,6 +26,18 @@ val entraProperties = Properties().apply {
     }
 }
 
+// FASE 7K-3D: decide se o build debug fala com o Firebase Emulator (laboratório
+// já validado, default) ou com o Firebase real de app/src/debug/google-services.json
+// (hoje staging, escala-ici-staging). Não usa BuildConfig.DEBUG para essa decisão —
+// DEBUG continua significando só "build depurável", nunca "usar Emulator".
+val firebaseEnvPropertiesFile = rootProject.file("firebase-env.properties")
+val firebaseEnvProperties = Properties().apply {
+    if (firebaseEnvPropertiesFile.exists()) {
+        firebaseEnvPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val firebaseUseEmulator = firebaseEnvProperties.getProperty("FIREBASE_USE_EMULATOR", "true")
+
 android {
     namespace = "br.com.leorvergani.escalasoc"
     compileSdk {
@@ -63,11 +75,17 @@ android {
 
     buildTypes {
         debug {
+            // app/src/debug/google-services.json (hoje: escala-ici-staging) é
+            // sempre a identidade Firebase do build debug. firebase-env.properties
+            // decide só se o SDK é redirecionado para o Emulator local por cima
+            // disso — ver EscalaIciFirebaseConfig.configureIfNeeded().
+            buildConfigField("boolean", "FIREBASE_USE_EMULATOR", firebaseUseEmulator)
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("update")
             }
         }
         release {
+            buildConfigField("boolean", "FIREBASE_USE_EMULATOR", "false")
             optimization {
                 enable = false
             }

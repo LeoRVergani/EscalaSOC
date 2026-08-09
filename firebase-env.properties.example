@@ -1,0 +1,7 @@
+# Copie para firebase-env.properties (gitignored). Controla só se o build
+# debug redireciona Firebase Auth/Firestore para o Emulator local ou fala
+# com o projeto real de app/src/debug/google-services.json.
+#
+# true  (default se o arquivo nao existir) = Firebase Emulator (10.0.2.2)
+# false = Firebase real (hoje: escala-ici-staging)
+FIREBASE_USE_EMULATOR=true

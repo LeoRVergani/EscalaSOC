@@ -1,9 +1,11 @@
 package br.com.leorvergani.escalasoc.data.escalaici
 
 import android.app.Activity
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 
 /**
@@ -61,12 +63,28 @@ class EscalaIciAuthCoordinator(
         result.fold(
             onSuccess = { firebaseUser -> resolveAndAuthorize(firebaseUser, exigirAdmin) },
             onFailure = { throwable ->
+                logAuthFailure(throwable)
                 state = when {
                     throwable is EscalaIciAuthConfigException -> EscalaIciAuthState.ConfigurationMissing
                     EscalaIciAuthManager.isCancellation(throwable) -> EscalaIciAuthState.AuthenticationCancelled
                     else -> EscalaIciAuthState.AuthenticationFailed("Não foi possível autenticar. Tente novamente.")
                 }
             }
+        )
+    }
+
+    /**
+     * Diagnóstico (seção 3 da FASE 7K-3C): classe/errorCode/mensagem da falha
+     * real, nunca o objeto de credencial/token em si — [Throwable] aqui nunca
+     * carrega token/senha, só metadados de erro do SDK do Firebase.
+     */
+    private fun logAuthFailure(throwable: Throwable) {
+        val errorCode = (throwable as? FirebaseAuthException)?.errorCode
+        Log.w(
+            LogTag,
+            "Falha na autenticação Firebase: classe=${throwable::class.simpleName} " +
+                "errorCode=$errorCode mensagem=${throwable.message}",
+            throwable
         )
     }
 
@@ -84,5 +102,9 @@ class EscalaIciAuthCoordinator(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val LogTag = "EscalaIciAuth"
     }
 }

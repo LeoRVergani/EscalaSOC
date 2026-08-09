@@ -1,14 +1,24 @@
 package br.com.leorvergani.escalasoc.data.escalaici
 
-import org.junit.Assert.assertNull
+import br.com.leorvergani.escalasoc.BuildConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class MicrosoftEntraConfigTest {
     @Test
-    fun `sem entra properties o tenant fica nulo (MICROSOFT_TENANT_PENDENTE)`() {
-        // Nenhum entra.properties existe neste checkout (arquitetura pronta,
-        // configuração pendente) — BuildConfig.MICROSOFT_ENTRA_TENANT_ID vem
-        // vazio, e o app nunca deve tratar isso como tenant "common".
-        assertNull(MicrosoftEntraConfig.tenantId)
+    fun `tenantId reflete BuildConfig, nulo apenas quando vazio (nunca common)`() {
+        // Depende de entra.properties, que é local/gitignored e legitimamente
+        // varia por máquina (MICROSOFT_TENANT_PENDENTE sem o arquivo, tenant
+        // real quando configurado) — por isso o teste verifica a lógica de
+        // mapeamento em si, não um valor fixo, para não ficar acoplado ao
+        // estado ambiente do checkout local/CI.
+        val expected = BuildConfig.MICROSOFT_ENTRA_TENANT_ID.takeIf { it.isNotBlank() }
+        assertEquals(expected, MicrosoftEntraConfig.tenantId)
+    }
+
+    @Test
+    fun `tenantId nunca e a string common`() {
+        assertNotEquals("common", MicrosoftEntraConfig.tenantId)
     }
 }
