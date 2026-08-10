@@ -754,3 +754,66 @@ SHA-256 do APK `1.20.6`/versionCode 35:
 Lembrete de sempre: os arquivos em `dropbox_update_scripts/` são locais —
 o upload real para o Dropbox público continua sendo uma ação manual do
 usuário depois de cada atualização desses arquivos.
+
+---
+
+## 23. Perfil — oculta seções não usadas + Pausa aceita horário fora da janela
+
+### 23.1 Perfil simplificado
+
+`ui/settings/SettingsScreen.kt` — ocultados, por não serem usados nesta
+fase (mesmo padrão de reversibilidade aplicado na tela de login, seção
+20.1): `SectionHeader("Administração")` + `AdminScaleCard` + `DemoModeCard`
+(debug), e `SectionHeader("Ferramentas locais")` + `ImportScaleEntryCard` +
+`LocalStorageCard`. Só os pontos de chamada no `Column` principal foram
+removidos — os Composables/lógica (OneDrive ADM, Dropbox ADM, importação
+manual de planilha) continuam intactos no código, inalcançáveis pela UI por
+enquanto; reversível bastando devolver as chamadas.
+
+### 23.2 Pausa de 15 minutos — horário fora da janela permitida agora é aceito
+
+Antes: `PauseSettingsCard.applyPauseTime()` recusava salvar qualquer
+horário fora da `PauseWindow` do turno (`isPauseTimeAllowed()` bloqueava, só
+mostrava `"Escolha um horário dentro da janela permitida..."` e não gravava
+nada). Isso valia tanto para os chips sugeridos quanto para "Outro horário"
+(`TimePickerDialog`).
+
+**Correção**: `applyPauseTime()` sempre salva — a regra da janela
+(`data/notifications/PauseWindow.kt`, inalterada: só 2h após o início do
+turno até 4h45 depois) deixou de ser bloqueante para a escolha da pessoa,
+só informativa. Novo card `PauseSavedTimeCard` (dentro do card "Pausa de 15
+minutos", reaproveitando `SocTertiary`/`AlertWarning`/`PremiumShapes` já
+existentes — nenhuma cor/forma nova) marca visivelmente o horário salvo:
+
+- dentro da janela: ícone de check + "Dentro da janela permitida da
+  {turno}." (tom neutro, `SocTertiary`);
+- fora da janela: ícone de aviso + "Fora da janela permitida da {turno}
+  (HH:mm–HH:mm). A pausa foi salva mesmo assim." (`AlertWarning`, mesmo
+  padrão visual já usado em `FirebaseImportScreen`/`AlertsScreen`/
+  `TrocasScreen` para avisos — nunca crítico/vermelho, já que não bloqueia
+  nada).
+
+O card "Resumo" (`NotificationSummaryCard`) também passou a colorir a linha
+"Pausa: HH:mm" com o mesmo aviso (+ "(fora da janela)") quando aplicável,
+para não ficar inconsistente com o novo card.
+
+**Testes novos**: `data/notifications/PauseWindowTest.kt` (não existia
+nenhum teste para `PauseWindow.kt` antes) — janela da Manhã (09:00–11:45),
+limites exatos permitidos, antes/depois do limite não permitido, turno sem
+janela conhecida (`FOLGA`) nunca permite.
+
+### 23.3 Build e versão
+
+`./gradlew test assembleDebug assembleRelease validateSigningRelease` —
+SUCCESSFUL. `git diff --check` — sem erros. `versionCode`/`versionName`
+incrementados como PATCH: `35/1.20.6 -> 36/1.20.7`. APK confirmado via
+`aapt2 dump badging` (`36`/`1.20.7`) e Firebase target reconfirmado
+(`escala-ici-staging`); republicado em
+`/home/lvergani/Downloads/dropbox_update_scripts/EscalaSOC-latest.apk` +
+`version.json` atualizado.
+
+SHA-256 do APK `1.20.7`/versionCode 36:
+`62d3391a3b202ef2eb3ee7fb3b077573048fb05046356adac42107d8d1e67136`.
+
+Lembrete de sempre: upload real para o Dropbox público continua sendo ação
+manual do usuário.

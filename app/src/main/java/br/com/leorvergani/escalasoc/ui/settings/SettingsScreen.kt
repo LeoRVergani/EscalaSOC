@@ -23,15 +23,18 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +61,7 @@ import br.com.leorvergani.escalasoc.data.demo.DemoUser
 import br.com.leorvergani.escalasoc.data.demo.createOrUpdateDemoTeam
 import br.com.leorvergani.escalasoc.data.demo.loginAsDemoUser
 import br.com.leorvergani.escalasoc.data.notifications.NotificationPreferences
+import br.com.leorvergani.escalasoc.data.notifications.PauseWindow
 import br.com.leorvergani.escalasoc.data.notifications.getPauseWindow
 import br.com.leorvergani.escalasoc.data.notifications.getShiftNotificationTime
 import br.com.leorvergani.escalasoc.data.notifications.isPauseTimeAllowed
@@ -88,6 +92,7 @@ import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SectionHeader
 import br.com.leorvergani.escalasoc.ui.components.SocCard
 import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
+import br.com.leorvergani.escalasoc.ui.theme.AlertWarning
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurfaceVariant
@@ -206,18 +211,6 @@ fun SettingsScreen(
             referenceShift = referenceShift,
             isToday = todayShift != null
         )
-
-        SectionHeader("Administração")
-        AdminScaleCard(onOpenFirebaseImport = onOpenFirebaseImport)
-        if (BuildConfig.DEBUG) {
-            DemoModeCard()
-        }
-
-        SectionHeader("Ferramentas locais")
-        ImportScaleEntryCard(onOpenImport = onOpenImport)
-        localResult?.let { currentResult ->
-            LocalStorageCard(result = currentResult, onClear = { coordinator.clearLocalScale() })
-        }
 
         SectionHeader("Aplicativo")
         AppUpdateCard(
@@ -749,17 +742,13 @@ private fun PauseSettingsCard(
     val activity = context.findActivity()
     val pause = settings.pauseReminder
     val activeType = referenceShift?.type?.takeIf { it in PauseWindowShiftTypes } ?: ShiftType.MANHA
-    var errorMessage by remember(activeType) { mutableStateOf("") }
     val window = getPauseWindow(activeType)
     val currentPauseTime = offsetMinutesToPauseTime(activeType, pause.offsetMinutesAfterShiftStart)
 
+    // Escolher um horário fora da janela permitida é aceito (a pessoa pode ter um
+    // motivo real para isso) — só avisa, nunca bloqueia o salvamento.
     fun applyPauseTime(time: LocalTime) {
-        if (!isPauseTimeAllowed(activeType, time)) {
-            errorMessage = "Escolha um horário dentro da janela permitida para este turno."
-            return
-        }
         val offset = pauseTimeToOffsetMinutes(activeType, time) ?: return
-        errorMessage = ""
         onSettingsChange(settings.copy(pauseReminder = pause.copy(offsetMinutesAfterShiftStart = offset)))
     }
 
@@ -807,12 +796,55 @@ private fun PauseSettingsCard(
                 Text("Outro horário", color = SocPrimary)
             }
 
-            if (errorMessage.isNotBlank()) {
-                Text(errorMessage, color = AlertCritical, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-            }
+            PauseSavedTimeCard(
+                pauseTime = currentPauseTime,
+                allowed = currentPauseTime?.let { isPauseTimeAllowed(activeType, it) } ?: true,
+                window = window,
+                shiftLabel = activeType.label
+            )
         }
 
         Text("Analista: ${selectedCollaborator.orEmpty().ifBlank { "perfil selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Marca o horário de pausa salvo (mesmo fora da lista de sugestões, ex.:
+ * escolhido via "Outro horário") e avisa — sem bloquear — quando ele cai
+ * fora da janela permitida daquele turno. A janela em si nunca muda; só a
+ * escolha deixou de ser obrigatoriamente restrita a ela.
+ */
+@Composable
+private fun PauseSavedTimeCard(pauseTime: LocalTime?, allowed: Boolean, window: PauseWindow, shiftLabel: String) {
+    if (pauseTime == null) return
+    val accent = if (allowed) SocTertiary else AlertWarning
+
+    Surface(
+        shape = PremiumShapes.cardSmall,
+        color = accent.copy(alpha = 0.10f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.40f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    imageVector = if (allowed) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text("Horário salvo: ${pauseTime.format(TimeFormatter)}", color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                text = if (allowed) {
+                    "Dentro da janela permitida da $shiftLabel."
+                } else {
+                    "Fora da janela permitida da $shiftLabel (${window.start.format(TimeFormatter)}–${window.end.format(TimeFormatter)}). A pausa foi salva mesmo assim."
+                },
+                color = if (allowed) SocOnSurfaceVariant else AlertWarning,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (allowed) FontWeight.Normal else FontWeight.SemiBold
+            )
+        }
     }
 }
 
@@ -840,7 +872,13 @@ private fun NotificationSummaryCard(
         } else {
             Text("Entrada do turno: ${minutesBeforeShiftLabel(settings.minutesBeforeShift)}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Text("Pausa: ${pauseTime?.format(TimeFormatter) ?: "não configurada"}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        val pauseAllowed = pauseTime == null || isPauseTimeAllowed(referenceType, pauseTime)
+        Text(
+            text = "Pausa: ${pauseTime?.format(TimeFormatter) ?: "não configurada"}" + if (!pauseAllowed) " (fora da janela)" else "",
+            color = if (pauseAllowed) SocOnSurfaceVariant else AlertWarning,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (pauseAllowed) FontWeight.Normal else FontWeight.SemiBold
+        )
         if (window != null) {
             Text(
                 "Janela permitida da ${referenceType.label}: ${window.start.format(TimeFormatter)}–${window.end.format(TimeFormatter)}",
