@@ -27,9 +27,15 @@ if [[ ! -f "$APK_PATH" ]]; then
   exit 1
 fi
 
+APK_SIZE_BYTES="$(stat -c%s "$APK_PATH" 2>/dev/null || stat -f%z "$APK_PATH")"
+
 echo ""
 echo "APK gerado: $APK_PATH"
-echo "Tamanho: $(du -h "$APK_PATH" | cut -f1)"
+# stat -c%s dá o tamanho real em bytes; `du -h` mede blocos de disco
+# alocados, que neste ambiente relatou 209M para um arquivo de ~80MB
+# (reflink/CoW ou outra particularidade do filesystem) — nunca confiável
+# para reportar tamanho de arquivo aqui.
+echo "Tamanho: $APK_SIZE_BYTES bytes ($(awk -v b="$APK_SIZE_BYTES" 'BEGIN { printf "%.1f MB", b/1024/1024 }'))"
 echo "SHA-256: $(sha256sum "$APK_PATH" | cut -d' ' -f1)"
 echo ""
 echo "Este APK é só para teste local — NÃO foi copiado para o sistema de"
