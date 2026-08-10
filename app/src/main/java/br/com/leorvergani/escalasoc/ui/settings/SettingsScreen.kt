@@ -91,7 +91,6 @@ import br.com.leorvergani.escalasoc.ui.components.PremiumHeader
 import br.com.leorvergani.escalasoc.ui.components.ScreenContainer
 import br.com.leorvergani.escalasoc.ui.components.SectionHeader
 import br.com.leorvergani.escalasoc.ui.components.SocCard
-import br.com.leorvergani.escalasoc.ui.theme.AlertCritical
 import br.com.leorvergani.escalasoc.ui.theme.AlertWarning
 import br.com.leorvergani.escalasoc.ui.theme.PremiumShapes
 import br.com.leorvergani.escalasoc.ui.theme.SocOnSurface
@@ -144,56 +143,29 @@ fun SettingsScreen(
         notificationScheduler.reschedule(result)
     }
 
+    // FASE 7K-3G: nome/e-mail/status de conta aparecem só aqui, no card
+    // principal — o resto da tela nunca repete "Analista: Nome" nem um
+    // segundo card de identidade (seção 1/26 da revisão).
+    val headerName = selectedCollaborator?.takeIf { it.isNotBlank() } ?: UserSession.userDisplayName?.takeIf { it.isNotBlank() }
+
     ScreenContainer {
         PremiumHeader(onOpenPlantao = onOpenPlantao)
         SectionHeader("Perfil")
+        ProfileHeaderCard(name = headerName)
 
+        SectionHeader("Escala atual")
         if (result == null) {
             SocCard(containerColor = SocSurfaceElevated) {
                 Text("Nenhuma escala processada", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
                 Text("Importe uma planilha para carregar sua escala.", color = SocOnSurfaceVariant)
             }
         } else {
-            val worked = result.days.count { it.type.isWorkShift }
-            val rest = result.days.size - worked
-            val hours = worked * 6
-            val criticalAlerts = GenerateScaleAlertsUseCase()(result).count { it.severity.name == "CRITICO" }
-
-            SocCard(borderColor = SocPrimary.copy(alpha = 0.34f), containerColor = SocSurface.copy(alpha = 0.88f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CollaboratorAvatar(
-                        initials = result.selectedCollaborator.initials(),
-                        modifier = Modifier.size(52.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Perfil selecionado", color = SocOnSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                        Text(result.selectedCollaborator.orEmpty(), color = SocOnSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(profileSource, color = SocTertiary, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                Text("Período: ${result.periodStart} a ${result.periodEnd}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Text("Fonte: ${result.fileName}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-
-            IdentifiedCollaboratorCard()
-
-            SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
-                Text("Resumo do perfil", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-                ProfileMetricsRow(worked = worked, rest = rest, hours = hours)
-                Text("Alertas críticos: $criticalAlerts", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-
+            ScheduleSummaryCard(result = result, profileSource = profileSource)
         }
-
-
-        SectionHeader("Conta corporativa")
-        UserMicrosoftAccountCard()
 
         SectionHeader("Notificações")
         NotificationSettingsCard(
             settings = notificationSettings,
-            selectedCollaborator = selectedCollaborator,
             referenceShift = referenceShift,
             isToday = todayShift != null,
             onSettingsChange = { updateNotificationSettings(it) },
@@ -201,16 +173,12 @@ fun SettingsScreen(
         )
         PauseSettingsCard(
             settings = notificationSettings,
-            selectedCollaborator = selectedCollaborator,
             referenceShift = referenceShift,
-            isToday = todayShift != null,
             onSettingsChange = { updateNotificationSettings(it) }
         )
-        NotificationSummaryCard(
-            settings = notificationSettings,
-            referenceShift = referenceShift,
-            isToday = todayShift != null
-        )
+
+        SectionHeader("Conta")
+        AccountSection()
 
         SectionHeader("Aplicativo")
         AppUpdateCard(
@@ -234,25 +202,70 @@ fun SettingsScreen(
     }
 }
 
+/**
+ * Card único de identidade do Perfil (FASE 7K-3G, seções 3/26/27) — nome
+ * (schedule ou, na ausência, conta Microsoft), e-mail e status de conexão,
+ * numa única vez na tela. Substitui os três blocos antigos ("Perfil
+ * selecionado", "Identidade da escala", nome dentro de "Conta corporativa").
+ */
 @Composable
-private fun IdentifiedCollaboratorCard() {
-    val collaborator = ScaleSession.selectedCollaborator?.takeIf { it.isNotBlank() }
+private fun ProfileHeaderCard(name: String?) {
+    val userEmail = UserSession.userEmail.orEmpty()
+    val isLoggedIn = UserSession.isLoggedIn
+    val displayName = name?.takeIf { it.isNotBlank() } ?: "Perfil não identificado"
 
-    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f), containerColor = SocSurfaceElevated.copy(alpha = 0.88f)) {
-        Text("Identidade da escala", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-        if (collaborator == null) {
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.34f), containerColor = SocSurface.copy(alpha = 0.88f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CollaboratorAvatar(initials = name.initials(), modifier = Modifier.size(52.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(displayName, color = SocOnSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (userEmail.isNotBlank()) {
+                    Text(userEmail, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (isLoggedIn) SocTertiary else SocOnSurfaceVariant))
+                    Text(
+                        if (isLoggedIn) "Conta conectada" else "Conta não conectada",
+                        color = if (isLoggedIn) SocTertiary else SocOnSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * "Escala atual" (FASE 7K-3G, seção 6/7/29) — período, métricas e alertas
+ * num único card; fonte amigável ("Firebase"/"dispositivo") em vez do nome
+ * técnico do arquivo — a string técnica fica só em build DEBUG, sem perder
+ * a informação internamente.
+ */
+@Composable
+private fun ScheduleSummaryCard(result: br.com.leorvergani.escalasoc.data.parser.ScaleParseResult, profileSource: String) {
+    val worked = result.days.count { it.type.isWorkShift }
+    val rest = result.days.size - worked
+    val hours = worked * 6
+    val criticalAlerts = GenerateScaleAlertsUseCase()(result).count { it.severity.name == "CRITICO" }
+    val periodFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val periodLabel = if (result.periodStart != null && result.periodEnd != null) {
+        "${result.periodStart.format(periodFormatter)} → ${result.periodEnd.format(periodFormatter)}"
+    } else {
+        "Período não identificado"
+    }
+
+    SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
+        Text(periodLabel, color = SocOnSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        ProfileMetricsRow(worked = worked, rest = rest, hours = hours)
+        Text("Alertas críticos: $criticalAlerts", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("Fonte: $profileSource", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (BuildConfig.DEBUG) {
             Text(
-                "Não encontramos sua escala para esta conta. Verifique se seu usuário está cadastrado no time SOC.",
-                color = AlertCritical,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold
-            )
-        } else {
-            Text(
-                "Colaborador identificado: $collaborator",
+                "Debug · fonte técnica: ${result.fileName}",
                 color = SocOnSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -315,7 +328,7 @@ private fun DemoModeCard() {
             }
         } else {
             Text(
-                "Saia da conta em \"Conta corporativa\" para trocar de perfil demo.",
+                "Saia da conta em \"Conta\" para trocar de perfil demo.",
                 color = SocOnSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -346,28 +359,25 @@ private fun ImportScaleEntryCard(onOpenImport: () -> Unit) {
     }
 }
 
+/**
+ * "Conta" (FASE 7K-3G, seção 5/18) — nome/e-mail/status já aparecem uma
+ * única vez em [ProfileHeaderCard]; aqui só a ação (entrar/sair) e
+ * mensagens de status transitórias da própria ação.
+ */
 @Composable
-private fun UserMicrosoftAccountCard() {
+private fun AccountSection() {
     val context = LocalContext.current
     val activity = context.findActivity()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val storage = remember(context) { UserSessionStorage(context.applicationContext) }
     var message by remember { mutableStateOf("") }
-    val userEmail = UserSession.userEmail.orEmpty()
-    val userDisplayName = UserSession.userDisplayName.orEmpty()
 
     LaunchedEffect(storage) {
         UserSession.restore(storage)
     }
 
     SocCard(borderColor = SocTertiary.copy(alpha = 0.25f)) {
-        Text("Conta corporativa", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
         if (UserSession.isLoggedIn) {
-            Text("Conta conectada.", color = SocTertiary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-            if (userDisplayName.isNotBlank()) {
-                Text(userDisplayName, color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(userEmail, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (message.isNotBlank()) Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             TextButton(
                 onClick = {
@@ -645,29 +655,23 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 private fun AppUpdateCard(message: String, onUpdate: () -> Unit) {
     SocCard(borderColor = SocPrimary.copy(alpha = 0.25f)) {
-        Text("Aplicativo", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-        Text("Versão atual: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = SocOnSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         if (message.isNotBlank()) {
             Text(message, color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         TextButton(onClick = onUpdate) {
-            Text("Atualizar aplicativo", color = SocPrimary)
+            Text("Verificar atualização", color = SocPrimary)
         }
     }
 }
 
 private val shiftStartOptions = listOf(0 to "No horário", 5 to "5 min antes", 10 to "10 min antes", 15 to "15 min antes", 30 to "30 min antes", 60 to "1h antes")
 
-private fun minutesBeforeShiftLabel(minutes: Int): String {
-    return shiftStartOptions.firstOrNull { it.first == minutes }?.second ?: "$minutes min antes"
-}
-
 private fun ShiftDay.startLocalTime(): LocalTime? = startTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
 
 @Composable
 private fun NotificationSettingsCard(
     settings: NotificationSettings,
-    selectedCollaborator: String?,
     referenceShift: ShiftDay?,
     isToday: Boolean,
     onSettingsChange: (NotificationSettings) -> Unit,
@@ -679,12 +683,11 @@ private fun NotificationSettingsCard(
     SocCard(borderColor = SocPrimary.copy(alpha = 0.30f), containerColor = SocSurfaceElevated.copy(alpha = 0.88f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Default.Notifications, contentDescription = null, tint = SocPrimary, modifier = Modifier.size(22.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Notificações", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-                Text(if (settings.enabled) "Status: Ativas" else "Status: Inativas", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
+            Text("Alertas são problemas detectados na escala. Notificações são lembretes enviados pelo celular.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            StatusChip(active = settings.enabled)
         }
-        Text("Alertas são problemas detectados na escala. Notificações são lembretes enviados pelo celular.", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+
+        Text("Avisos da escala", color = SocOnSurface, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         NotificationToggle("Plantão amanhã", settings.notifyTomorrowShift) { onSettingsChange(settings.copy(notifyTomorrowShift = it)) }
         NotificationToggle("Folga amanhã", settings.notifyTomorrowRest) { onSettingsChange(settings.copy(notifyTomorrowRest = it)) }
         NotificationToggle("Saída do turno", settings.notifyShiftEnd) { onSettingsChange(settings.copy(notifyShiftEnd = it)) }
@@ -723,19 +726,31 @@ private fun NotificationSettingsCard(
             fontWeight = FontWeight.SemiBold
         )
 
-        Text("Analista: ${selectedCollaborator.orEmpty().ifBlank { "nenhum selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         TextButton(onClick = onReschedule) {
-            Text("Reprogramar notificações", color = SocPrimary)
+            Text("Aplicar configurações", color = SocPrimary)
         }
+    }
+}
+
+/** Pastilha discreta de status — substitui a linha "Status: Ativas/Inativas" (FASE 7K-3G, seção 16). */
+@Composable
+private fun StatusChip(active: Boolean) {
+    val color = if (active) SocTertiary else SocOnSurfaceVariant
+    Box(
+        modifier = Modifier
+            .clip(PremiumShapes.chip)
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.30f), PremiumShapes.chip)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(if (active) "Ativas" else "Inativas", style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun PauseSettingsCard(
     settings: NotificationSettings,
-    selectedCollaborator: String?,
     referenceShift: ShiftDay?,
-    isToday: Boolean,
     onSettingsChange: (NotificationSettings) -> Unit
 ) {
     val context = LocalContext.current
@@ -803,8 +818,6 @@ private fun PauseSettingsCard(
                 shiftLabel = activeType.label
             )
         }
-
-        Text("Analista: ${selectedCollaborator.orEmpty().ifBlank { "perfil selecionado" }}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -843,47 +856,6 @@ private fun PauseSavedTimeCard(pauseTime: LocalTime?, allowed: Boolean, window: 
                 color = if (allowed) SocOnSurfaceVariant else AlertWarning,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (allowed) FontWeight.Normal else FontWeight.SemiBold
-            )
-        }
-    }
-}
-
-@Composable
-private fun NotificationSummaryCard(
-    settings: NotificationSettings,
-    referenceShift: ShiftDay?,
-    isToday: Boolean
-) {
-    val referenceType = referenceShift?.type?.takeIf { it in PauseWindowShiftTypes } ?: ShiftType.MANHA
-    val referenceStart = referenceShift?.startLocalTime() ?: LocalTime.of(7, 0)
-    val window = getPauseWindow(referenceType)
-    val pauseTime = offsetMinutesToPauseTime(referenceType, settings.pauseReminder.offsetMinutesAfterShiftStart)
-    val noticeTime = getShiftNotificationTime(referenceStart, settings.minutesBeforeShift)
-
-    SocCard(borderColor = SocPrimary.copy(alpha = 0.22f)) {
-        Text("Resumo", color = SocOnSurface, style = MaterialTheme.typography.titleMedium)
-        if (isToday && referenceShift != null) {
-            Text(
-                "Hoje: ${referenceShift.type.label} ${referenceShift.startTime.orEmpty()}–${referenceShift.endTime.orEmpty()}",
-                color = SocOnSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
-            Text("Aviso de entrada: ${noticeTime.format(TimeFormatter)}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        } else {
-            Text("Entrada do turno: ${minutesBeforeShiftLabel(settings.minutesBeforeShift)}", color = SocOnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        val pauseAllowed = pauseTime == null || isPauseTimeAllowed(referenceType, pauseTime)
-        Text(
-            text = "Pausa: ${pauseTime?.format(TimeFormatter) ?: "não configurada"}" + if (!pauseAllowed) " (fora da janela)" else "",
-            color = if (pauseAllowed) SocOnSurfaceVariant else AlertWarning,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (pauseAllowed) FontWeight.Normal else FontWeight.SemiBold
-        )
-        if (window != null) {
-            Text(
-                "Janela permitida da ${referenceType.label}: ${window.start.format(TimeFormatter)}–${window.end.format(TimeFormatter)}",
-                color = SocOnSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
             )
         }
     }
